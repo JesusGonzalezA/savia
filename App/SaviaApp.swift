@@ -13,11 +13,21 @@ struct SaviaApp: App {
         let secretStore: any SecretStore = isUITest
             ? InMemorySecretStore()
             : KeychainSecretStore()
+        let plantIdentifier: any PlantIdentifier = isUITest
+            ? FakePlantIdentifier()
+            : PlantNetPlantIdentifier(secretStore: secretStore)
+        let careGuideProvider: any CareGuideProvider = isUITest
+            ? FakeCareGuideProvider()
+            : GeminiCareGuideProvider(secretStore: secretStore)
+
         _store = State(
             initialValue: GardenStore(
                 repository: InMemoryGardenRepository(),
                 geocoder: FakeLocationGeocoder(),
-                secretStore: secretStore
+                secretStore: secretStore,
+                plantIdentifier: plantIdentifier,
+                careGuideProvider: careGuideProvider,
+                isUITestMode: isUITest
             )
         )
     }
@@ -51,18 +61,8 @@ struct ContentView: View {
             }
             .tabItem { Label("Hoy", systemImage: "drop") }
 
-            NavigationStack {
-                SaviaEmptyState(
-                    icon: "camera",
-                    title: "Aún no tienes plantas",
-                    message: "Haz una foto para identificar tu primera planta y crear su ficha de cuidados."
-                )
-                .padding(SaviaSpacing.lg)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(SaviaColor.bg)
-                .navigationTitle("Plantas")
-            }
-            .tabItem { Label("Plantas", systemImage: "leaf") }
+            PlantsTabView(store: store)
+                .tabItem { Label("Plantas", systemImage: "leaf") }
 
             HouseTabView(store: store)
                 .tabItem { Label("Casa", systemImage: "house") }

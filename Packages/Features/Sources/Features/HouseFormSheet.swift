@@ -24,7 +24,8 @@ struct HouseFormSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            VStack(spacing: 0) {
+                ScrollView {
                 VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
                     SaviaBanner(
                         variant: .info,
@@ -142,15 +143,24 @@ struct HouseFormSheet: View {
                         }
                     }
 
-                    SaviaButton(
-                        existingHouse == nil ? "Guardar casa" : "Guardar cambios",
-                        icon: "checkmark",
-                        fullWidth: true
-                    ) {
-                        Task { await saveHouse() }
-                    }
                 }
                 .padding(SaviaSpacing.lg)
+            }
+            .scrollDismissesKeyboard(.interactively)
+
+            VStack(spacing: 0) {
+                Divider()
+                SaviaButton(
+                    existingHouse == nil ? "Guardar casa" : "Guardar cambios",
+                    icon: "checkmark",
+                    fullWidth: true
+                ) {
+                    Task { await saveHouse() }
+                }
+                .padding(.horizontal, SaviaSpacing.lg)
+                .padding(.vertical, SaviaSpacing.sm)
+            }
+            .background(SaviaColor.bg)
             }
             .background(SaviaColor.bg)
             .navigationTitle(existingHouse == nil ? "Crear mi casa" : "Editar casa")

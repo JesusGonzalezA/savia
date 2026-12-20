@@ -1,0 +1,294 @@
+import DesignSystem
+import Domain
+import SwiftUI
+
+struct PlantDetailView: View {
+    let store: GardenStore
+    let plantID: UUID
+
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var careGuide: CareGuide?
+    @State private var careError: String?
+    @State private var isLoadingCare = false
+    @State private var showingEditSheet = false
+    @State private var showingMoveDialog = false
+    @State private var showingDeleteAlert = false
+
+    private var plant: Plant? {
+        store.plants.first { $0.id == plantID }
+    }
+
+    private var displayName: String {
+        guard let plant else { return "Planta" }
+        return store.displayNamesByPlantID()[plant.id] ?? plant.baseDisplayName
+    }
+
+    var body: some View {
+        ScrollView {
+            if let plant {
+                let room = store.room(for: plant.roomID)
+                VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                    headerSection(plant: plant, room: room)
+                    careSection(plant: plant)
+                    actionsSection(plant: plant)
+                }
+                .padding(SaviaSpacing.lg)
+            }
+        }
+        .background(SaviaColor.bg)
+        .navigationTitle(displayName)
+        .task(id: plant?.species.scientificName) {
+            if let speciesName = plant?.species.scientificName {
+                await loadCareGuide(for: speciesName)
+            }
+        }
+        .sheet(isPresented: $showingEditSheet) {
+            if let plant {
+                EditPlantSheet(store: store, plant: plant)
+            }
+        }
+        .confirmationDialog("Mover a otra estancia", isPresented: $showingMoveDialog, titleVisibility: .visible) {
+            if let plant {
+                ForEach(store.rooms.filter { $0.id != plant.roomID }) { room in
+                    Button(room.name) {
+                        Task { try? await store.movePlant(id: plant.id, toRoom: room.id) }
+                    }
+                }
+            }
+            Button("Cancelar", role: .cancel) {}
+        }
+        .alert("¿Borrar \(displayName)?", isPresented: $showingDeleteAlert) {
+            Button("Cancelar", role: .cancel) {}
+            Button("Borrar planta", role: .destructive) {
+                Task {
+                    await store.deletePlant(id: plantID)
+                    dismiss()
+                }
+            }
+        } message: {
+            Text("Se borrará \(displayName) y sus fotos. Esta acción no se puede deshacer")
+        }
+    }
+
+    private func headerSection(plant: Plant, room: Room?) -> some View {
+        SaviaCard {
+            HStack(spacing: SaviaSpacing.md) {
+                PlantThumbnail(photoData: plant.photoData, size: 72)
+
+                VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                    Text(displayName)
+                        .font(SaviaTypography.title)
+                        .foregroundStyle(SaviaColor.text)
+                    Text(plant.species.scientificName)
+                        .font(SaviaTypography.subhead.italic())
+                        .foregroundStyle(SaviaColor.textMuted)
+                    if let room {
+                        SaviaChip(
+                            room.name,
+                            icon: room.placement == .outdoor ? "sun.max" : "house"
+                        )
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func careSection(plant: Plant) -> some View {
+        VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+            Text("Cuidados")
+                .font(SaviaTypography.headline)
+                .foregroundStyle(SaviaColor.text)
+
+            if isLoadingCare {
+                ProgressView("Preparando ficha de cuidados...")
+                    .frame(maxWidth: .infinity, minHeight: SaviaTouchTarget.minSize)
+            } else if let careGuide {
+                LazyVGrid(
+                    columns: [GridItem(.flexible()), GridItem(.flexible())],
+                    spacing: SaviaSpacing.sm
+                ) {
+                    careCard(title: "Luz", icon: "sun.max", value: careGuide.lightSummary)
+                    careCard(title: "Riego", icon: "drop", value: careGuide.wateringSummary)
+                    careCard(title: "Humedad", icon: "humidity", value: careGuide.humiditySummary)
+                    careCard(title: "Temperatura", icon: "thermometer.medium", value: careGuide.temperatureSummary)
+                }
+
+                if careGuide.toxicToPets {
+                    SaviaBanner(
+                        variant: .danger,
+                        title: "Tóxica para mascotas",
+                        message: "Mantenla fuera del alcance de perros y gatos."
+                    )
+                }
+
+                Text("Consejos generados por IA; pueden contener errores.")
+                    .font(SaviaTypography.caption)
+                    .foregroundStyle(SaviaColor.textMuted)
+            } else if let careError {
+                SaviaBanner(
+                    variant: .warning,
+                    title: "Ficha no disponible",
+                    message: careError
+                )
+                SaviaButton("Reintentar", variant: .secondary, size: .compact) {
+                    Task { await loadCareGuide(for: plant.species.scientificName) }
+                }
+            }
+        }
+    }
+
+    private func careCard(title: String, icon: String, value: String) -> some View {
+        SaviaCard(isCompact: true) {
+            VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                HStack(spacing: SaviaSpacing.xs) {
+                    Image(systemName: icon)
+                        .font(SaviaTypography.caption)
+                        .foregroundStyle(SaviaColor.primary)
+                        .accessibilityHidden(true)
+                    Text(title)
+                        .font(SaviaTypography.caption)
+                        .foregroundStyle(SaviaColor.textMuted)
+                }
+                Text(value)
+                    .font(SaviaTypography.subhead.weight(.semibold))
+                    .foregroundStyle(SaviaColor.text)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func actionsSection(plant: Plant) -> some View {
+        VStack(spacing: SaviaSpacing.sm) {
+            SaviaButton("Editar planta", variant: .secondary, icon: "pencil", fullWidth: true) {
+                showingEditSheet = true
+            }
+            if store.rooms.count > 1 {
+                SaviaButton("Mover de estancia", variant: .ghost, icon: "arrow.left.arrow.right", fullWidth: true) {
+                    showingMoveDialog = true
+                }
+            }
+            SaviaButton("Borrar planta", variant: .destructive, icon: "trash", fullWidth: true) {
+                showingDeleteAlert = true
+            }
+        }
+    }
+
+    private func loadCareGuide(for scientificName: String) async {
+        isLoadingCare = true
+        defer { isLoadingCare = false }
+        careError = nil
+        do {
+            careGuide = try await store.careGuide(for: scientificName)
+        } catch {
+            careGuide = nil
+            careError = GardenStore.userMessage(for: error)
+        }
+    }
+}
+
+private struct EditPlantSheet: View {
+    let store: GardenStore
+    let plant: Plant
+
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var nickname: String
+    @State private var speciesText: String
+    @State private var errorMessage: String?
+
+    init(store: GardenStore, plant: Plant) {
+        self.store = store
+        self.plant = plant
+        _nickname = State(initialValue: plant.nickname ?? "")
+        _speciesText = State(initialValue: plant.species.scientificName)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                    if let errorMessage {
+                        SaviaBanner(
+                            variant: .danger,
+                            title: "Revisa los datos",
+                            message: errorMessage
+                        )
+                    }
+
+                    VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                        Text("Apodo")
+                            .font(SaviaTypography.bodyStrong)
+                            .foregroundStyle(SaviaColor.text)
+                        TextField("Por ejemplo, Costilla", text: $nickname)
+                            .font(SaviaTypography.body)
+                            .padding(SaviaSpacing.md)
+                            .frame(minHeight: SaviaTouchTarget.minSize)
+                            .background(
+                                SaviaColor.surface,
+                                in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                            )
+                            .overlay {
+                                RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                                    .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+                            }
+                            .accessibilityLabel("Editar apodo")
+                    }
+
+                    VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                        Text("Especie")
+                            .font(SaviaTypography.bodyStrong)
+                            .foregroundStyle(SaviaColor.text)
+                        TextField("Nombre científico", text: $speciesText)
+                            .font(SaviaTypography.body)
+                            .padding(SaviaSpacing.md)
+                            .frame(minHeight: SaviaTouchTarget.minSize)
+                            .background(
+                                SaviaColor.surface,
+                                in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                            )
+                            .overlay {
+                                RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                                    .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+                            }
+                            .accessibilityLabel("Editar especie")
+                    }
+
+                    SaviaButton("Guardar cambios", icon: "checkmark", fullWidth: true) {
+                        Task { await save() }
+                    }
+                }
+                .padding(SaviaSpacing.lg)
+            }
+            .background(SaviaColor.bg)
+            .navigationTitle("Editar planta")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancelar") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func save() async {
+        errorMessage = nil
+        do {
+            let updatedSpecies = try Species(
+                scientificName: speciesText,
+                commonName: speciesText == plant.species.scientificName ? plant.species.commonName : nil
+            )
+            let updatedPlant = try Plant(
+                id: plant.id,
+                species: updatedSpecies,
+                nickname: nickname,
+                roomID: plant.roomID,
+                photoData: plant.photoData
+            )
+            try await store.updatePlant(updatedPlant)
+            dismiss()
+        } catch {
+            errorMessage = GardenStore.userMessage(for: error)
+        }
+    }
+}

@@ -70,7 +70,7 @@ final class HouseAndRoomsUITests: XCTestCase {
         let nameField = app.textFields["Nombre de la estancia"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 5))
         nameField.tap()
-        nameField.typeText("Salón")
+        nameField.typeText("Salón\n")
 
         app.buttons["Nivel de luz: Mucha. Junto a una ventana muy luminosa"].tap()
         app.buttons["Orientación: Sur"].tap()

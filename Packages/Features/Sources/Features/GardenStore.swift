@@ -12,18 +12,32 @@ public final class GardenStore {
     public private(set) var plantNetSuffix: String?
     public private(set) var geminiSuffix: String?
 
+    public let isUITestMode: Bool
+
     private let repository: any GardenRepository
     private let geocoder: any LocationGeocoder
     private let secretStore: any SecretStore
+    private let plantIdentifier: any PlantIdentifier
+    private let careGuideProvider: any CareGuideProvider
+    private let photoStripper: any PhotoMetadataStripper
+    private var careGuideCache: [String: CareGuide] = [:]
 
     public init(
         repository: any GardenRepository,
         geocoder: any LocationGeocoder,
-        secretStore: any SecretStore
+        secretStore: any SecretStore,
+        plantIdentifier: any PlantIdentifier,
+        careGuideProvider: any CareGuideProvider,
+        photoStripper: any PhotoMetadataStripper = JPEGMetadataStripper(),
+        isUITestMode: Bool = false
     ) {
         self.repository = repository
         self.geocoder = geocoder
         self.secretStore = secretStore
+        self.plantIdentifier = plantIdentifier
+        self.careGuideProvider = careGuideProvider
+        self.photoStripper = photoStripper
+        self.isUITestMode = isUITestMode
     }
 
     public func load() async {
@@ -36,6 +50,31 @@ public final class GardenStore {
 
     public func plantCount(in roomID: UUID) -> Int {
         plants.filter { $0.roomID == roomID }.count
+    }
+
+    public func room(for id: UUID) -> Room? {
+        rooms.first { $0.id == id }
+    }
+
+    public func displayNamesByPlantID() -> [UUID: String] {
+        PlantCatalog.displayNames(for: plants)
+    }
+
+    public func plantsGroupedByRoom(query: String, roomFilterID: UUID?) -> [(Room, [Plant])] {
+        let names = displayNamesByPlantID()
+        let filtered = PlantCatalog.search(plants, query: query)
+        let targetRooms = roomFilterID.flatMap { id in rooms.filter { $0.id == id } } ?? rooms
+
+        return targetRooms.map { room in
+            let roomPlants = filtered
+                .filter { $0.roomID == room.id }
+                .sorted { lhs, rhs in
+                    let leftName = names[lhs.id] ?? lhs.baseDisplayName
+                    let rightName = names[rhs.id] ?? rhs.baseDisplayName
+                    return leftName.localizedCaseInsensitiveCompare(rightName) == .orderedAscending
+                }
+            return (room, roomPlants)
+        }
     }
 
     public func searchLocation(query: String) async throws -> [LocationSearchResult] {
@@ -77,6 +116,53 @@ public final class GardenStore {
         await load()
     }
 
+    public func addPlant(
+        species: Species,
+        nickname: String?,
+        roomID: UUID,
+        photoData: Data?
+    ) async throws {
+        let plant = try Plant(
+            species: species,
+            nickname: nickname,
+            roomID: roomID,
+            photoData: photoData
+        )
+        try await repository.addPlant(plant)
+        await load()
+    }
+
+    public func updatePlant(_ plant: Plant) async throws {
+        try await repository.updatePlant(plant)
+        await load()
+    }
+
+    public func movePlant(id: UUID, toRoom destinationRoomID: UUID) async throws {
+        try await repository.movePlant(id: id, toRoom: destinationRoomID)
+        await load()
+    }
+
+    public func deletePlant(id: UUID) async {
+        await repository.deletePlant(id: id)
+        await load()
+    }
+
+    public func identifyPlant(rawJPEGData: Data) async throws -> IdentificationResult {
+        let sanitized = try photoStripper.stripMetadata(from: rawJPEGData)
+        return try await plantIdentifier.identify(photo: sanitized)
+    }
+
+    public func careGuide(for scientificName: String) async throws -> CareGuide {
+        let cleaned = scientificName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = cleaned.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        if let cached = careGuideCache[key] {
+            return cached
+        }
+        let guide = try await careGuideProvider.careGuide(forScientificName: cleaned)
+        careGuideCache[key] = guide
+        return guide
+    }
+
     public func saveSecret(_ value: String, for key: SecretKey) async throws {
         try await secretStore.save(value, for: key)
         await load()
@@ -109,6 +195,31 @@ public final class GardenStore {
             case .duplicateName(let existing): "Ya tienes una estancia llamada \(existing)"
             case .invalidOrientation: "Elige una orientación válida"
             case .houseNotFound: "Primero crea tu casa antes de añadir estancias"
+            }
+        }
+        if let plantError = error as? PlantValidationError {
+            return switch plantError {
+            case .emptySpecies: "Indica la especie o identifícala con una foto"
+            case .nicknameTooLong(let max): "El apodo puede tener como máximo \(max) caracteres"
+            case .roomRequired: "Elige en qué estancia está la planta"
+            case .roomNotFound: "La estancia seleccionada ya no existe"
+            case .plantNotFound: "No encontramos esa planta"
+            case .cannotMoveToSameRoom: "Elige una estancia diferente"
+            }
+        }
+        if let photoError = error as? PhotoPrivacyError {
+            return switch photoError {
+            case .emptyPhoto: "La foto está vacía. Prueba con otra imagen"
+            case .unsupportedFormat: "Formato de imagen no válido. Usa una foto JPEG"
+            }
+        }
+        if let aiError = error as? AIProviderError {
+            return switch aiError {
+            case .missingAPIKey(.plantNet): "Para identificar plantas necesitas una clave de Pl@ntNet"
+            case .missingAPIKey(.gemini): "Para ver los cuidados necesitas una clave de Gemini"
+            case .httpStatus: "El servicio no está disponible ahora mismo. Inténtalo más tarde"
+            case .invalidResponse: "No hemos podido preparar la ficha. Inténtalo más tarde"
+            case .noCandidates: "No reconocemos esta planta. Prueba con otra foto o escribe la especie"
             }
         }
         if let locationError = error as? LocationSearchError {

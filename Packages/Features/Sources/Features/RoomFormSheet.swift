@@ -35,7 +35,8 @@ struct RoomFormSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            VStack(spacing: 0) {
+                ScrollView {
                 VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
                     if let errorMessage {
                         SaviaBanner(
@@ -51,6 +52,7 @@ struct RoomFormSheet: View {
                             .foregroundStyle(SaviaColor.text)
                         TextField("Por ejemplo, Salón o Terraza", text: $name)
                             .font(SaviaTypography.body)
+                            .submitLabel(.done)
                             .padding(SaviaSpacing.md)
                             .frame(minHeight: SaviaTouchTarget.minSize)
                             .background(
@@ -172,14 +174,6 @@ struct RoomFormSheet: View {
                         }
                     }
 
-                    SaviaButton(
-                        existingRoom == nil ? "Guardar estancia" : "Guardar cambios",
-                        icon: "checkmark",
-                        fullWidth: true
-                    ) {
-                        Task { await saveRoom() }
-                    }
-
                     if existingRoom != nil {
                         SaviaButton(
                             "Borrar estancia",
@@ -192,6 +186,22 @@ struct RoomFormSheet: View {
                     }
                 }
                 .padding(SaviaSpacing.lg)
+            }
+            .scrollDismissesKeyboard(.interactively)
+
+            VStack(spacing: 0) {
+                Divider()
+                SaviaButton(
+                    existingRoom == nil ? "Guardar estancia" : "Guardar cambios",
+                    icon: "checkmark",
+                    fullWidth: true
+                ) {
+                    Task { await saveRoom() }
+                }
+                .padding(.horizontal, SaviaSpacing.lg)
+                .padding(.vertical, SaviaSpacing.sm)
+            }
+            .background(SaviaColor.bg)
             }
             .background(SaviaColor.bg)
             .navigationTitle(existingRoom == nil ? "Añadir estancia" : "Editar estancia")

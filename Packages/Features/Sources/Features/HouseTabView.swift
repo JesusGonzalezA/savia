@@ -165,11 +165,11 @@ public struct HouseTabView: View {
                 }
             }
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(room.name), \(room.placement.displayName.lowercased()), \(room.lightLevel.displayName.lowercased()), \(plantLabel)")
+            .accessibilityHint("Pulsa para editar esta estancia")
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(room.name), \(room.placement.displayName.lowercased()), \(room.lightLevel.displayName.lowercased()), \(plantLabel)")
-        .accessibilityHint("Pulsa para editar esta estancia")
     }
 
     private var deleteHouseMessage: String {
