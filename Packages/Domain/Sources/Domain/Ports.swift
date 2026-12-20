@@ -96,12 +96,17 @@ public protocol GardenRepository: Sendable {
     func updatePlant(_ plant: Plant) async throws
     func movePlant(id: UUID, toRoom destinationRoomID: UUID) async throws
     func deletePlant(id: UUID) async
+
+    func fetchDiagnoses(forPlant plantID: UUID?) async -> [DiagnosisRecord]
+    func saveDiagnosis(_ record: DiagnosisRecord) async throws
+    func updateDiagnosis(_ record: DiagnosisRecord) async throws
 }
 
 public actor InMemoryGardenRepository: GardenRepository {
     private var house: House?
     private var rooms: [Room] = []
     private var plants: [Plant] = []
+    private var diagnoses: [DiagnosisRecord] = []
 
     public init() {}
 
@@ -127,6 +132,7 @@ public actor InMemoryGardenRepository: GardenRepository {
         self.house = nil
         self.rooms = []
         self.plants = []
+        self.diagnoses = []
     }
 
     public func fetchRooms() -> [Room] {
@@ -158,7 +164,9 @@ public actor InMemoryGardenRepository: GardenRepository {
     public func deleteRoom(id: UUID, strategy: RoomDeletionStrategy = .deletePlants) throws {
         switch strategy {
         case .deletePlants:
+            let deletedPlantIDs = Set(plants.filter { $0.roomID == id }.map(\.id))
             plants.removeAll { $0.roomID == id }
+            diagnoses.removeAll { deletedPlantIDs.contains($0.plantID) }
         case .movePlants(let destinationRoomID):
             guard destinationRoomID != id else {
                 throw PlantValidationError.cannotMoveToSameRoom
@@ -207,6 +215,26 @@ public actor InMemoryGardenRepository: GardenRepository {
 
     public func deletePlant(id: UUID) {
         plants.removeAll { $0.id == id }
+        diagnoses.removeAll { $0.plantID == id }
+    }
+
+    public func fetchDiagnoses(forPlant plantID: UUID? = nil) -> [DiagnosisRecord] {
+        guard let plantID else { return diagnoses.sorted { $0.createdAt > $1.createdAt } }
+        return diagnoses.filter { $0.plantID == plantID }.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    public func saveDiagnosis(_ record: DiagnosisRecord) throws {
+        guard plants.contains(where: { $0.id == record.plantID }) else {
+            throw PlantValidationError.plantNotFound
+        }
+        diagnoses.append(record)
+    }
+
+    public func updateDiagnosis(_ record: DiagnosisRecord) throws {
+        guard let index = diagnoses.firstIndex(where: { $0.id == record.id }) else {
+            throw DiagnosisValidationError.diagnosisNotFound
+        }
+        diagnoses[index] = record
     }
 
     private static func normalizedKey(_ text: String) -> String {
