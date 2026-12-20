@@ -144,7 +144,7 @@ public struct DiagnosisRecord: Identifiable, Sendable, Equatable, Codable {
     public init(
         id: UUID = UUID(),
         plantID: UUID,
-        createdAt: Date = .now,
+        createdAt: Date = Date(),
         symptoms: [PlantSymptom],
         note: String? = nil,
         initialPhotoData: Data? = nil,
