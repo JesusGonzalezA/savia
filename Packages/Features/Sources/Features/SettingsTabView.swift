@@ -1,0 +1,236 @@
+import Adapters
+import DesignSystem
+import SwiftUI
+
+public struct SettingsTabView: View {
+    @Bindable private var store: GardenStore
+
+    @State private var editingKey: SecretKey?
+    @State private var keyToDelete: SecretKey?
+
+    public init(store: GardenStore) {
+        self.store = store
+    }
+
+    public var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                    VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+                        Text("Claves de IA")
+                            .font(SaviaTypography.headline)
+                            .foregroundStyle(SaviaColor.text)
+
+                        secretRow(
+                            key: .plantNet,
+                            title: "Pl@ntNet",
+                            purpose: "Para identificar especies por foto"
+                        )
+                        secretRow(
+                            key: .gemini,
+                            title: "Gemini",
+                            purpose: "Para fichas de cuidados y doctor de plantas"
+                        )
+
+                        Text("Las claves se guardan cifradas en el Llavero de tu iPhone.")
+                            .font(SaviaTypography.subhead)
+                            .foregroundStyle(SaviaColor.textMuted)
+                    }
+
+                    VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+                        Text("Privacidad")
+                            .font(SaviaTypography.headline)
+                            .foregroundStyle(SaviaColor.text)
+
+                        SaviaCard(isCompact: true) {
+                            VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                                Text("Ubicación aproximada (~1 km)")
+                                    .font(SaviaTypography.bodyStrong)
+                                    .foregroundStyle(SaviaColor.text)
+                                Text("Redondeamos tus coordenadas antes de pedir el tiempo a Open-Meteo. Nunca enviamos tu ubicación a Pl@ntNet ni a Gemini.")
+                                    .font(SaviaTypography.subhead)
+                                    .foregroundStyle(SaviaColor.textMuted)
+                            }
+                        }
+                    }
+                }
+                .padding(SaviaSpacing.lg)
+            }
+            .background(SaviaColor.bg)
+            .navigationTitle("Ajustes")
+            .sheet(item: $editingKey) { key in
+                SecretEditorSheet(store: store, key: key)
+            }
+            .alert(
+                "¿Borrar clave de \(keyToDelete.map(displayName) ?? "")?",
+                isPresented: Binding(
+                    get: { keyToDelete != nil },
+                    set: { if !$0 { keyToDelete = nil } }
+                )
+            ) {
+                Button("Cancelar", role: .cancel) { keyToDelete = nil }
+                Button("Borrar", role: .destructive) {
+                    if let key = keyToDelete {
+                        Task { await store.deleteSecret(for: key) }
+                    }
+                    keyToDelete = nil
+                }
+            } message: {
+                Text("Se eliminará del Llavero de tu iPhone.")
+            }
+        }
+    }
+
+    private func secretRow(key: SecretKey, title: String, purpose: String) -> some View {
+        let suffix = store.suffix(for: key)
+        let spokenSuffix = suffix.map { $0.map(String.init).joined(separator: " ") } ?? ""
+
+        return SaviaCard {
+            VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+                HStack(alignment: .top, spacing: SaviaSpacing.md) {
+                    Image(systemName: "key.fill")
+                        .font(SaviaTypography.bodyStrong)
+                        .foregroundStyle(SaviaColor.primary)
+                        .frame(width: SaviaTouchTarget.minSize, height: SaviaTouchTarget.minSize)
+                        .background(
+                            SaviaColor.surfaceSubtle,
+                            in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                        )
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                        HStack {
+                            Text(title)
+                                .font(SaviaTypography.bodyStrong)
+                                .foregroundStyle(SaviaColor.text)
+                            Spacer()
+                            SaviaBadge(
+                                suffix == nil ? "Sin configurar" : "Activa",
+                                tone: suffix == nil ? .neutral : .primary
+                            )
+                        }
+                        if let suffix {
+                            Text("•••• •••• \(suffix)")
+                                .font(SaviaTypography.subhead)
+                                .foregroundStyle(SaviaColor.textMuted)
+                        }
+                        Text(purpose)
+                            .font(SaviaTypography.subhead)
+                            .foregroundStyle(SaviaColor.textMuted)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(
+                    suffix == nil
+                        ? "\(title), sin configurar"
+                        : "\(title), activa, terminada en \(spokenSuffix)"
+                )
+
+                HStack(spacing: SaviaSpacing.sm) {
+                    SaviaButton(
+                        suffix == nil ? "Configurar" : "Cambiar",
+                        variant: .secondary,
+                        size: .compact
+                    ) {
+                        editingKey = key
+                    }
+                    if suffix != nil {
+                        SaviaButton(
+                            "Borrar",
+                            variant: .destructive,
+                            size: .compact,
+                            icon: "trash"
+                        ) {
+                            keyToDelete = key
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func displayName(for key: SecretKey) -> String {
+        switch key {
+        case .plantNet: "Pl@ntNet"
+        case .gemini: "Gemini"
+        }
+    }
+}
+
+extension SecretKey: @retroactive Identifiable {
+    public var id: String { rawValue }
+}
+
+private struct SecretEditorSheet: View {
+    let store: GardenStore
+    let key: SecretKey
+
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var value: String = ""
+    @State private var errorMessage: String?
+
+    private var title: String {
+        switch key {
+        case .plantNet: "Clave de Pl@ntNet"
+        case .gemini: "Clave de Gemini"
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                    if let errorMessage {
+                        SaviaBanner(
+                            variant: .danger,
+                            title: "Clave no válida",
+                            message: errorMessage
+                        )
+                    }
+
+                    Text("Pega tu clave personal. Se guarda cifrada en el Llavero de tu iPhone y nunca se muestra completa.")
+                        .font(SaviaTypography.subhead)
+                        .foregroundStyle(SaviaColor.textMuted)
+
+                    SecureField("Pega tu clave aquí", text: $value)
+                        .font(SaviaTypography.body)
+                        .autocorrectionDisabled()
+                        .padding(SaviaSpacing.md)
+                        .frame(minHeight: SaviaTouchTarget.minSize)
+                        .background(
+                            SaviaColor.surface,
+                            in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                                .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+                        }
+                        .accessibilityLabel("Campo para \(title)")
+
+                    SaviaButton("Guardar clave", icon: "checkmark", fullWidth: true) {
+                        Task { await save() }
+                    }
+                }
+                .padding(SaviaSpacing.lg)
+            }
+            .background(SaviaColor.bg)
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancelar") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func save() async {
+        errorMessage = nil
+        do {
+            try await store.saveSecret(value, for: key)
+            dismiss()
+        } catch {
+            errorMessage = GardenStore.userMessage(for: error)
+        }
+    }
+}

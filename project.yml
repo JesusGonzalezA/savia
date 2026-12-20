@@ -13,6 +13,8 @@ packages:
     path: Packages/DesignSystem
   Adapters:
     path: Packages/Adapters
+  Features:
+    path: Packages/Features
 
 targets:
   Savia:
@@ -24,6 +26,7 @@ targets:
       - package: Domain
       - package: DesignSystem
       - package: Adapters
+      - package: Features
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.jesusgonzaleza.savia

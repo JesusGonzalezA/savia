@@ -1,0 +1,152 @@
+import XCTest
+
+final class HouseAndRoomsUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        super.setUp()
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments.append("UITEST_MODE")
+        app.launch()
+    }
+
+    @MainActor
+    func testCreateEditAndDeleteHouseByManualAddress() {
+        app.tabBars.buttons["Casa"].tap()
+        XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
+        app.buttons["Crear mi casa"].tap()
+
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'nunca tu dirección exacta'")).firstMatch.waitForExistence(timeout: 5))
+
+        let nameField = app.textFields["Nombre de la casa"]
+        XCTAssertTrue(nameField.exists)
+        nameField.tap()
+        nameField.typeText("Mi piso")
+
+        let addressField = app.textFields["Buscar dirección o ciudad"]
+        addressField.tap()
+        addressField.typeText("Calle de Alcalá 50, Madrid")
+        app.buttons["Buscar"].tap()
+
+        let resultButton = app.buttons["Elegir Madrid, España"]
+        XCTAssertTrue(resultButton.waitForExistence(timeout: 5))
+        resultButton.tap()
+
+        app.buttons["Guardar casa"].tap()
+
+        XCTAssertTrue(app.staticTexts["Mi piso"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Madrid (zona aproximada)"].exists)
+        XCTAssertTrue(app.staticTexts["Añade tu primera estancia, por ejemplo el salón o la terraza"].exists)
+
+        // @REQ-004 Editar casa
+        app.buttons["Editar"].tap()
+        let editNameField = app.textFields["Nombre de la casa"]
+        XCTAssertTrue(editNameField.waitForExistence(timeout: 5))
+        editNameField.tap()
+        if let existing = editNameField.value as? String {
+            editNameField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count))
+        }
+        editNameField.typeText("Casa de Madrid")
+        app.buttons["Guardar cambios"].tap()
+
+        XCTAssertTrue(app.staticTexts["Casa de Madrid"].waitForExistence(timeout: 5))
+
+        // @REQ-005 Borrar casa
+        app.buttons["Borrar casa"].tap()
+        let confirmAlert = app.alerts.firstMatch
+        XCTAssertTrue(confirmAlert.waitForExistence(timeout: 5))
+        confirmAlert.buttons["Borrar casa"].tap()
+
+        XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testCreateEditAndDeleteRooms() {
+        createHouseUsingCurrentLocation(name: "Mi piso")
+
+        // @REQ-020 Crear estancia interior
+        app.buttons["Añadir estancia"].tap()
+        let nameField = app.textFields["Nombre de la estancia"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.tap()
+        nameField.typeText("Salón")
+
+        app.buttons["Nivel de luz: Mucha. Junto a una ventana muy luminosa"].tap()
+        app.buttons["Orientación: Sur"].tap()
+        app.switches["Calefacción"].tap()
+        app.buttons["Guardar estancia"].tap()
+
+        XCTAssertTrue(app.buttons["Salón, interior, mucha luz, 0 plantas"].waitForExistence(timeout: 5))
+
+        // @REQ-020 Crear estancia exterior sin preguntas de climatización interior
+        app.buttons["Añadir estancia"].tap()
+        let outdoorName = app.textFields["Nombre de la estancia"]
+        XCTAssertTrue(outdoorName.waitForExistence(timeout: 5))
+        outdoorName.tap()
+        outdoorName.typeText("Terraza")
+        app.buttons["Exterior"].tap()
+        XCTAssertFalse(app.switches["Calefacción"].exists)
+        app.buttons["Nivel de luz: Sol directo. El sol da de lleno varias horas al día"].tap()
+        app.buttons["Guardar estancia"].tap()
+
+        XCTAssertTrue(app.buttons["Terraza, exterior, sol directo, 0 plantas"].waitForExistence(timeout: 5))
+
+        // @REQ-022 Editar estancia
+        app.buttons["Salón, interior, mucha luz, 0 plantas"].tap()
+        XCTAssertTrue(app.buttons["Nivel de luz: Media. Claridad todo el día, pero el sol no llega directo"].waitForExistence(timeout: 5))
+        app.buttons["Nivel de luz: Media. Claridad todo el día, pero el sol no llega directo"].tap()
+        app.buttons["Guardar cambios"].tap()
+
+        XCTAssertTrue(app.buttons["Salón, interior, luz media, 0 plantas"].waitForExistence(timeout: 5))
+
+        // @REQ-023 Borrar estancia vacía
+        app.buttons["Terraza, exterior, sol directo, 0 plantas"].tap()
+        app.buttons["Borrar estancia"].tap()
+        app.sheets.buttons["Borrar estancia"].tap()
+
+        XCTAssertFalse(app.buttons["Terraza, exterior, sol directo, 0 plantas"].waitForExistence(timeout: 2))
+    }
+
+    @MainActor
+    func testSaveAndDeleteAISecretInSettings() {
+        app.tabBars.buttons["Ajustes"].tap()
+        XCTAssertTrue(app.staticTexts["Claves de IA"].waitForExistence(timeout: 5))
+
+        // Configurar primera clave (Pl@ntNet)
+        app.buttons["Configurar"].firstMatch.tap()
+        let secureField = app.secureTextFields["Campo para Clave de Pl@ntNet"]
+        XCTAssertTrue(secureField.waitForExistence(timeout: 5))
+        secureField.tap()
+        secureField.typeText("fake-plantnet-key-7f2a")
+        app.buttons["Guardar clave"].tap()
+
+        let activeSecret = app.descendants(matching: .any)["Pl@ntNet, activa, terminada en 7 f 2 a"]
+        XCTAssertTrue(activeSecret.waitForExistence(timeout: 5))
+
+        // Borrar clave
+        app.buttons["Borrar"].tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Borrar"].tap()
+
+        XCTAssertFalse(activeSecret.waitForExistence(timeout: 2))
+        XCTAssertTrue(app.descendants(matching: .any)["Pl@ntNet, sin configurar"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func createHouseUsingCurrentLocation(name: String) {
+        app.tabBars.buttons["Casa"].tap()
+        XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
+        app.buttons["Crear mi casa"].tap()
+
+        let nameField = app.textFields["Nombre de la casa"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.tap()
+        nameField.typeText(name)
+        app.buttons["Usar ubicación actual"].tap()
+        app.buttons["Guardar casa"].tap()
+
+        XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 5))
+    }
+}

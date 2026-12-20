@@ -1,0 +1,211 @@
+import DesignSystem
+import Domain
+import SwiftUI
+
+public struct HouseTabView: View {
+    @Bindable private var store: GardenStore
+
+    @State private var showingCreateHouse = false
+    @State private var showingEditHouse = false
+    @State private var showingDeleteHouseAlert = false
+    @State private var showingCreateRoom = false
+    @State private var roomToEdit: Room?
+
+    public init(store: GardenStore) {
+        self.store = store
+    }
+
+    public var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                    if let house = store.house {
+                        houseSection(house)
+                        roomsSection
+                    } else {
+                        SaviaEmptyState(
+                            icon: "house",
+                            title: "Registra tu casa",
+                            message: "Guardamos solo tu zona aproximada (~1 km), nunca tu dirección exacta.",
+                            actionTitle: "Crear mi casa"
+                        ) {
+                            showingCreateHouse = true
+                        }
+                    }
+                }
+                .padding(SaviaSpacing.lg)
+            }
+            .background(SaviaColor.bg)
+            .navigationTitle("Casa")
+            .sheet(isPresented: $showingCreateHouse) {
+                HouseFormSheet(store: store, existingHouse: nil)
+            }
+            .sheet(isPresented: $showingEditHouse) {
+                if let house = store.house {
+                    HouseFormSheet(store: store, existingHouse: house)
+                }
+            }
+            .sheet(isPresented: $showingCreateRoom) {
+                RoomFormSheet(store: store, existingRoom: nil)
+            }
+            .sheet(item: $roomToEdit) { room in
+                RoomFormSheet(store: store, existingRoom: room)
+            }
+            .alert(
+                "¿Borrar \(store.house?.name ?? "tu casa")?",
+                isPresented: $showingDeleteHouseAlert
+            ) {
+                Button("Cancelar", role: .cancel) {}
+                Button("Borrar casa", role: .destructive) {
+                    Task { await store.deleteHouse() }
+                }
+            } message: {
+                Text(deleteHouseMessage)
+            }
+        }
+    }
+
+    private func houseSection(_ house: House) -> some View {
+        SaviaCard {
+            VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+                HStack(alignment: .top, spacing: SaviaSpacing.md) {
+                    Image(systemName: "mappin.and.ellipse")
+                        .font(SaviaTypography.title)
+                        .foregroundStyle(SaviaColor.primary)
+                        .frame(width: SaviaTouchTarget.minSize, height: SaviaTouchTarget.minSize)
+                        .background(
+                            SaviaColor.surfaceSubtle,
+                            in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                        )
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                        Text(house.name)
+                            .font(SaviaTypography.title)
+                            .foregroundStyle(SaviaColor.text)
+                        Text(house.location.displayName)
+                            .font(SaviaTypography.subhead)
+                            .foregroundStyle(SaviaColor.textMuted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                SaviaBadge(
+                    "Ubicación aproximada (~1 km)",
+                    tone: .primary,
+                    icon: "lock.fill"
+                )
+
+                HStack(spacing: SaviaSpacing.sm) {
+                    SaviaButton("Editar", variant: .secondary, size: .compact, icon: "pencil") {
+                        showingEditHouse = true
+                    }
+                    SaviaButton("Borrar casa", variant: .destructive, size: .compact, icon: "trash") {
+                        showingDeleteHouseAlert = true
+                    }
+                }
+            }
+        }
+    }
+
+    private var roomsSection: some View {
+        VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+            Text("Estancias · \(store.rooms.count)")
+                .font(SaviaTypography.headline)
+                .foregroundStyle(SaviaColor.text)
+
+            if store.rooms.isEmpty {
+                SaviaEmptyState(
+                    icon: "square.grid.2x2",
+                    title: "Sin estancias todavía",
+                    message: "Añade tu primera estancia, por ejemplo el salón o la terraza",
+                    actionTitle: "Añadir estancia"
+                ) {
+                    showingCreateRoom = true
+                }
+            } else {
+                ForEach(store.rooms) { room in
+                    roomCard(room)
+                }
+
+                SaviaButton("Añadir estancia", variant: .ghost, icon: "plus", fullWidth: true) {
+                    showingCreateRoom = true
+                }
+            }
+        }
+    }
+
+    private func roomCard(_ room: Room) -> some View {
+        let count = store.plantCount(in: room.id)
+        let plantLabel = count == 1 ? "1 planta" : "\(count) plantas"
+
+        return Button {
+            roomToEdit = room
+        } label: {
+            SaviaCard {
+                VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                    HStack(alignment: .center, spacing: SaviaSpacing.md) {
+                        VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                            Text("\(room.name) · \(plantLabel)")
+                                .font(SaviaTypography.bodyStrong)
+                                .foregroundStyle(SaviaColor.text)
+                            Text(room.summaryText)
+                                .font(SaviaTypography.subhead)
+                                .foregroundStyle(SaviaColor.textMuted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Image(systemName: "chevron.right")
+                            .font(SaviaTypography.caption)
+                            .foregroundStyle(SaviaColor.textMuted)
+                            .accessibilityHidden(true)
+                    }
+
+                    FlowChipRow(room: room)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(room.name), \(room.placement.displayName.lowercased()), \(room.lightLevel.displayName.lowercased()), \(plantLabel)")
+        .accessibilityHint("Pulsa para editar esta estancia")
+    }
+
+    private var deleteHouseMessage: String {
+        let roomCount = store.rooms.count
+        let plantCount = store.plants.count
+        let roomsText = roomCount == 1 ? "1 estancia" : "\(roomCount) estancias"
+        let plantsText = plantCount == 1 ? "1 planta" : "\(plantCount) plantas"
+        return "Se borrarán \(roomsText) y \(plantsText). Esta acción no se puede deshacer"
+    }
+}
+
+private struct FlowChipRow: View {
+    let room: Room
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: SaviaSpacing.xs) {
+                SaviaChip(
+                    room.placement.displayName,
+                    icon: room.placement == .outdoor ? "sun.max" : "house"
+                )
+                SaviaChip(room.orientation.displayName, icon: "safari")
+                SaviaChip(room.lightLevel.displayName, icon: "sun.haze")
+                if room.hasHeating {
+                    SaviaChip("Calefacción", icon: "flame")
+                }
+                if room.hasAirConditioning {
+                    SaviaChip("Aire acond.", icon: "snowflake")
+                }
+                if room.hasOpenableWindow {
+                    SaviaChip("Ventana", icon: "window.vertical.open")
+                }
+                if room.perceivedHumidity != .unspecified {
+                    SaviaChip(room.perceivedHumidity.displayName, icon: "humidity")
+                }
+            }
+        }
+    }
+}
