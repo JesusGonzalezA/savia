@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       domain: ${{ steps.filter.outputs.domain }}
+      adapters: ${{ steps.filter.outputs.adapters }}
       requisitos: ${{ steps.filter.outputs.requisitos }}
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +28,10 @@ jobs:
           filters: |
             domain:
               - 'Packages/Domain/**'
+              - '.github/workflows/ci.yml'
+            adapters:
+              - 'Packages/Domain/**'
+              - 'Packages/Adapters/**'
               - '.github/workflows/ci.yml'
             requisitos:
               - 'docs/requisitos/**'
@@ -53,6 +58,19 @@ jobs:
       - uses: actions/checkout@v4
       - name: Ejecutar swift test en Packages/Domain
         working-directory: Packages/Domain
+        run: swift test --parallel
+
+  adapters-tests:
+    name: Tests de Adapters (Swift puro en Linux)
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.adapters == 'true'
+    runs-on: ubuntu-latest
+    container:
+      image: swift:6.1-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ejecutar swift test en Packages/Adapters
+        working-directory: Packages/Adapters
         run: swift test --parallel
 
   secrets-scan:
