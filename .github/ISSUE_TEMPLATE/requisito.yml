@@ -1,0 +1,59 @@
+name: Requisito BDD
+description: Proponer una nueva funcionalidad o cambio de comportamiento en Savia
+title: "[REQ] "
+labels: ["requisito"]
+body:
+  - type: textarea
+    id: objetivo
+    attributes:
+      label: Objetivo
+      description: Qué necesita el usuario y para qué (Como / Quiero / Para).
+      placeholder: |
+        Como dueño de plantas
+        Quiero ...
+        Para ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: escenario
+    attributes:
+      label: Escenario borrador (Gherkin en español)
+      description: Borrador del escenario que irá a docs/requisitos/ con tags @REQ-NNN, @area, @e2e/@dominio y @milestone-MX.
+      render: gherkin
+      placeholder: |
+        # language: es
+        @REQ-NNN @area @e2e @milestone-MX
+        Característica: ...
+
+          Escenario: ...
+            Dado que ...
+            Cuando ...
+            Entonces ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: milestone
+    attributes:
+      label: Milestone
+      options:
+        - M0 Cimientos y harness
+        - M1 Diseño
+        - M2 Casa y estancias
+        - M3 Plantas e identificación
+        - M4 Riego inteligente
+        - M5 Salud y plagas
+        - M6 Consejos de ambiente
+        - M7 Persistencia y nube
+        - Futuro
+    validations:
+      required: true
+
+  - type: textarea
+    id: notas
+    attributes:
+      label: Notas de privacidad, accesibilidad o diseño
+      description: Restricciones relevantes (ubicación, EXIF, VoiceOver, tokens DesignSystem).
+    validations:
+      required: false

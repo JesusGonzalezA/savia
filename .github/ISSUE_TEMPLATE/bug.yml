@@ -1,0 +1,52 @@
+name: Bug
+description: Reportar un fallo de comportamiento en Savia
+title: "[BUG] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Regla del proyecto:** ningún bug se arregla sin antes añadir un escenario en `docs/requisitos/` y un test E2E o de dominio que lo reproduzca en **rojo**.
+
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducir
+      description: Secuencia exacta para provocar el fallo.
+      placeholder: |
+        1. Abrir ...
+        2. Pulsar ...
+        3. Observar ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Comportamiento esperado
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Comportamiento actual
+    validations:
+      required: true
+
+  - type: input
+    id: entorno
+    attributes:
+      label: Entorno
+      description: Versión de iOS, dispositivo/simulador o commit/rama.
+      placeholder: "iOS 26.x / iPhone 16 / main"
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Verificación previa al fix
+      options:
+        - label: Añadiré primero un escenario `.feature` y un test E2E o de dominio en rojo antes de implementar el arreglo.
+          required: true

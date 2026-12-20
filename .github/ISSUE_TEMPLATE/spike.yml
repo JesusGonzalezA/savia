@@ -1,0 +1,31 @@
+name: Spike técnico
+description: Investigación acotada para resolver una incógnita técnica o de producto
+title: "[SPIKE] "
+labels: ["spike"]
+body:
+  - type: textarea
+    id: pregunta
+    attributes:
+      label: Pregunta concreta
+      description: Qué decisión técnica o incógnita necesita respuesta.
+      placeholder: "¿Cumple CucumberSwift con Swift 6 y XCUITest paralelo en Xcode 27?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: salida
+    attributes:
+      label: Criterio de salida
+      description: Qué entregable confirma que el spike ha terminado (p. ej. ADR, PoC descartable, comparativa con recomendación).
+      placeholder: "ADR en docs/adr/ o decisión documentada con recomendación y riesgos."
+    validations:
+      required: true
+
+  - type: input
+    id: timebox
+    attributes:
+      label: Timebox
+      description: Tiempo máximo dedicado antes de decidir con la información disponible.
+      placeholder: "2 horas / 1 día"
+    validations:
+      required: false
