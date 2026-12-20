@@ -113,4 +113,44 @@ struct EnvironmentAdvisorTests {
 
         #expect(advice.contains { $0.plantID == monstera.id } == false)
     }
+
+    @Test("Necesidades por especie y aviso al mover a estancia incompatible (@REQ-047 @REQ-141)")
+    func speciesNeedsAndRelocationWarning() throws {
+        let pasillo = try Room(name: "Pasillo", placement: .indoor, lightLevel: .low)
+        let romero = try Plant(species: try Species(scientificName: "Salvia rosmarinus", commonName: "Romero"), roomID: pasillo.id)
+        let warning = EnvironmentAdvisor.relocationWarning(for: romero, movingTo: pasillo)
+        #expect(warning?.kind == .relocationTooDark)
+
+        let albahacaNeeds = SpeciesEnvironmentNeeds.forSpecies("Ocimum basilicum")
+        #expect(albahacaNeeds.coldSensitive == true)
+        #expect(albahacaNeeds.minimumLight == .directSun)
+
+        let monsteraNeeds = SpeciesEnvironmentNeeds.forSpecies("Monstera deliciosa")
+        #expect(monsteraNeeds.indoorOnly == true)
+    }
+
+    @Test("GardenBackupExporter genera JSON legible sin blobs binarios de fotos (#29 #30)")
+    func backupExporterProducesReadableJSONWithoutPhotoBlobs() throws {
+        let madrid = try ApproximateLocation(exactLatitude: 40.41678, exactLongitude: -3.70379, zoneLabel: "Madrid")
+        let house = try House(name: "Mi piso", location: madrid)
+        let salon = try Room(name: "Salón", placement: .indoor, lightLevel: .bright)
+        let plant = try Plant(
+            species: try Species(scientificName: "Monstera deliciosa"),
+            nickname: "Moni",
+            roomID: salon.id,
+            photoData: Data("FAKE_BINARY_PHOTO_PAYLOAD".utf8)
+        )
+
+        let jsonData = try GardenBackupExporter.encodeJSON(
+            house: house,
+            rooms: [salon],
+            plants: [plant],
+            diagnoses: []
+        )
+        let jsonString = String(decoding: jsonData, as: UTF8.self)
+        #expect(jsonString.contains("\"schemaVersion\" : 1"))
+        #expect(jsonString.contains("40.42"))
+        #expect(!jsonString.contains("40.41678"))
+        #expect(!jsonString.contains("FAKE_BINARY_PHOTO_PAYLOAD"))
+    }
 }

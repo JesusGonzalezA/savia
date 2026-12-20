@@ -17,6 +17,45 @@ public struct SpeciesEnvironmentNeeds: Sendable, Equatable, Codable {
         self.toleratesDirectSun = toleratesDirectSun
         self.coldSensitive = coldSensitive
     }
+
+    /// Necesidades ambientales base estimadas por especie (@REQ-140, @REQ-141).
+    public static func forSpecies(_ scientificName: String) -> SpeciesEnvironmentNeeds {
+        let lower = scientificName.lowercased()
+        if lower.contains("monstera") || lower.contains("calathea") || lower.contains("goeppertia")
+            || lower.contains("epipremnum") || lower.contains("pothos") || lower.contains("ficus") {
+            return SpeciesEnvironmentNeeds(
+                indoorOnly: true,
+                minimumLight: .medium,
+                toleratesDirectSun: false,
+                coldSensitive: true
+            )
+        }
+        if lower.contains("rosmarinus") || lower.contains("salvia") || lower.contains("romero")
+            || lower.contains("lavandula") || lower.contains("thymus")
+            || lower.contains("cactus") || lower.contains("opuntia") {
+            return SpeciesEnvironmentNeeds(
+                indoorOnly: false,
+                minimumLight: .directSun,
+                toleratesDirectSun: true,
+                coldSensitive: false
+            )
+        }
+        if lower.contains("ocimum") || lower.contains("albahaca")
+            || lower.contains("citrus") || lower.contains("limon") {
+            return SpeciesEnvironmentNeeds(
+                indoorOnly: false,
+                minimumLight: .directSun,
+                toleratesDirectSun: true,
+                coldSensitive: true
+            )
+        }
+        return SpeciesEnvironmentNeeds(
+            indoorOnly: false,
+            minimumLight: .medium,
+            toleratesDirectSun: true,
+            coldSensitive: true
+        )
+    }
 }
 
 public struct EnvironmentForecast: Sendable, Equatable {
@@ -173,6 +212,14 @@ public enum EnvironmentAdvisor {
         }
 
         return advice
+    }
+
+    /// Evalúa si mover una planta a una estancia concreta genera un aviso de incompatibilidad (@REQ-047).
+    public static func relocationWarning(for plant: Plant, movingTo room: Room) -> EnvironmentAdvice? {
+        var preview = plant
+        preview.roomID = room.id
+        let needs = SpeciesEnvironmentNeeds.forSpecies(plant.species.scientificName)
+        return relocationAdvice(rooms: [room], plants: [preview], needsByPlantID: [plant.id: needs]).first
     }
 
     private static func bestRoom(

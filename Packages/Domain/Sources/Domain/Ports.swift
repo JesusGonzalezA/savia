@@ -2,15 +2,21 @@ import Foundation
 
 public struct DailyWeatherSummary: Sendable, Equatable {
     public let temperatureCelsius: Double
+    public let minTemperatureCelsius: Double
+    public let maxTemperatureCelsius: Double
     public let expectedRainMillimetersTomorrow: Double
     public let evapotranspirationMillimeters: Double
 
     public init(
         temperatureCelsius: Double,
+        minTemperatureCelsius: Double? = nil,
+        maxTemperatureCelsius: Double? = nil,
         expectedRainMillimetersTomorrow: Double,
         evapotranspirationMillimeters: Double
     ) {
         self.temperatureCelsius = temperatureCelsius
+        self.minTemperatureCelsius = minTemperatureCelsius ?? (temperatureCelsius - 4.0)
+        self.maxTemperatureCelsius = maxTemperatureCelsius ?? (temperatureCelsius + 4.0)
         self.expectedRainMillimetersTomorrow = expectedRainMillimetersTomorrow
         self.evapotranspirationMillimeters = evapotranspirationMillimeters
     }
@@ -18,6 +24,15 @@ public struct DailyWeatherSummary: Sendable, Equatable {
 
 public protocol WeatherProvider: Sendable {
     func forecast(for location: ApproximateLocation) async throws -> DailyWeatherSummary
+}
+
+public enum CurrentLocationError: Error, Sendable, Equatable {
+    case permissionDenied
+    case unavailable
+}
+
+public protocol CurrentLocationProvider: Sendable {
+    func requestApproximateLocation() async throws -> ApproximateLocation
 }
 
 public struct DailyReminderSettings: Sendable, Equatable, Codable {
