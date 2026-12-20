@@ -191,17 +191,24 @@ public struct TodayTabView: View {
 
     @ViewBuilder
     private var adviceSection: some View {
-        if !store.environmentAdvice.isEmpty {
+        let combined = store.environmentAdvice + store.relocationAdvice
+        if !combined.isEmpty {
             VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
                 Text("Consejos")
                     .font(SaviaTypography.headline)
                     .foregroundStyle(SaviaColor.text)
 
-                ForEach(Array(store.environmentAdvice.enumerated()), id: \.offset) { _, item in
+                ForEach(Array(combined.enumerated()), id: \.offset) { _, item in
+                    let fullMessage: String = {
+                        if let suggested = item.suggestedRoomName {
+                            return "\(item.message) Sugerencia: mover a \(suggested)."
+                        }
+                        return item.message
+                    }()
                     SaviaBanner(
                         variant: bannerVariant(for: item.kind),
                         title: adviceTitle(for: item.kind),
-                        message: item.message,
+                        message: fullMessage,
                         icon: adviceIcon(for: item.kind)
                     )
                 }

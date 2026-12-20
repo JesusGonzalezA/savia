@@ -7,6 +7,7 @@ public struct SettingsTabView: View {
 
     @State private var editingKey: SecretKey?
     @State private var keyToDelete: SecretKey?
+    @State private var showingDeleteAllAlert = false
 
     public init(store: GardenStore) {
         self.store = store
@@ -101,15 +102,50 @@ public struct SettingsTabView: View {
                             .foregroundStyle(SaviaColor.text)
 
                         SaviaCard(isCompact: true) {
-                            VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
-                                Text("Ubicación aproximada (~1 km)")
-                                    .font(SaviaTypography.bodyStrong)
-                                    .foregroundStyle(SaviaColor.text)
-                                Text("Redondeamos tus coordenadas antes de pedir el tiempo a Open-Meteo. Nunca enviamos tu ubicación a Pl@ntNet ni a Gemini.")
-                                    .font(SaviaTypography.subhead)
-                                    .foregroundStyle(SaviaColor.textMuted)
+                            VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+                                VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                                    Text("Ubicación aproximada (~1 km)")
+                                        .font(SaviaTypography.bodyStrong)
+                                        .foregroundStyle(SaviaColor.text)
+                                    Text("Redondeamos tus coordenadas antes de pedir el tiempo a Open-Meteo. Nunca enviamos tu ubicación a Pl@ntNet ni a Gemini.")
+                                        .font(SaviaTypography.subhead)
+                                        .foregroundStyle(SaviaColor.textMuted)
+                                }
+
+                                ShareLink(
+                                    item: (try? store.exportBackupJSON()) ?? "{}",
+                                    preview: SharePreview("savia-copia.json")
+                                ) {
+                                    HStack(spacing: SaviaSpacing.sm) {
+                                        Image(systemName: "square.and.arrow.up")
+                                            .accessibilityHidden(true)
+                                        Text("Exportar mis datos")
+                                            .font(SaviaTypography.bodyStrong)
+                                    }
+                                    .foregroundStyle(SaviaColor.primary)
+                                    .frame(maxWidth: .infinity, minHeight: SaviaTouchTarget.minSize)
+                                    .background(SaviaColor.surfaceSubtle, in: Capsule())
+                                    .overlay {
+                                        Capsule()
+                                            .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+                                    }
+                                }
+
+                                SaviaButton(
+                                    "Borrar todos mis datos",
+                                    variant: .destructive,
+                                    icon: "trash",
+                                    fullWidth: true
+                                ) {
+                                    showingDeleteAllAlert = true
+                                }
                             }
                         }
+
+                        Text("Savia 0.2.0 · Datos locales en este iPhone")
+                            .font(SaviaTypography.caption)
+                            .foregroundStyle(SaviaColor.textMuted)
+                            .frame(maxWidth: .infinity, alignment: .center)
                     }
                 }
                 .padding(SaviaSpacing.lg)
@@ -135,6 +171,17 @@ public struct SettingsTabView: View {
                 }
             } message: {
                 Text("Se eliminará del Llavero de tu iPhone.")
+            }
+            .alert(
+                "¿Borrar todos tus datos?",
+                isPresented: $showingDeleteAllAlert
+            ) {
+                Button("Cancelar", role: .cancel) {}
+                Button("Borrar todo", role: .destructive) {
+                    Task { await store.deleteAllData(includeSecrets: false) }
+                }
+            } message: {
+                Text("Se borrarán tu casa, estancias, plantas, fotos y diagnósticos de este iPhone. Esta acción no se puede deshacer.")
             }
         }
     }

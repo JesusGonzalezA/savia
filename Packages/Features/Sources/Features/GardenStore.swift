@@ -17,6 +17,7 @@ public final class GardenStore {
     public private(set) var weather: DailyWeatherSummary?
     public private(set) var todayPlan: TodayWateringPlan = .empty
     public private(set) var environmentAdvice: [EnvironmentAdvice] = []
+    public private(set) var relocationAdvice: [EnvironmentAdvice] = []
     public private(set) var reminderSettings: DailyReminderSettings = DailyReminderSettings()
     public private(set) var notificationPermissionDenied = false
 
@@ -25,6 +26,7 @@ public final class GardenStore {
 
     private let repository: any GardenRepository
     private let geocoder: any LocationGeocoder
+    private let currentLocationProvider: any CurrentLocationProvider
     private let secretStore: any SecretStore
     private let plantIdentifier: any PlantIdentifier
     private let careGuideProvider: any CareGuideProvider
@@ -37,6 +39,7 @@ public final class GardenStore {
     public init(
         repository: any GardenRepository,
         geocoder: any LocationGeocoder,
+        currentLocationProvider: any CurrentLocationProvider,
         secretStore: any SecretStore,
         plantIdentifier: any PlantIdentifier,
         careGuideProvider: any CareGuideProvider,
@@ -49,6 +52,7 @@ public final class GardenStore {
     ) {
         self.repository = repository
         self.geocoder = geocoder
+        self.currentLocationProvider = currentLocationProvider
         self.secretStore = secretStore
         self.plantIdentifier = plantIdentifier
         self.careGuideProvider = careGuideProvider
@@ -78,6 +82,7 @@ public final class GardenStore {
             weather = nil
             todayPlan = .empty
             environmentAdvice = []
+            relocationAdvice = []
             await notificationScheduler.syncPendingCount(0)
             return
         }
@@ -102,17 +107,58 @@ public final class GardenStore {
         )
         todayPlan = plan
 
+        let needsByPlantID = Dictionary(
+            uniqueKeysWithValues: plants.map { ($0.id, SpeciesEnvironmentNeeds.forSpecies($0.species.scientificName)) }
+        )
         environmentAdvice = EnvironmentAdvisor.dailyAdvice(
             rooms: rooms,
             plants: plants,
-            needsByPlantID: [:],
+            needsByPlantID: needsByPlantID,
             forecast: EnvironmentForecast(
-                minTemperatureCelsius: resolvedWeather.temperatureCelsius - 4,
-                maxTemperatureCelsius: resolvedWeather.temperatureCelsius + 4
+                minTemperatureCelsius: resolvedWeather.minTemperatureCelsius,
+                maxTemperatureCelsius: resolvedWeather.maxTemperatureCelsius
             )
+        )
+        relocationAdvice = EnvironmentAdvisor.relocationAdvice(
+            rooms: rooms,
+            plants: plants,
+            needsByPlantID: needsByPlantID
         )
 
         await notificationScheduler.syncPendingCount(plan.dueToday.count)
+    }
+
+    public func requestCurrentApproximateLocation() async throws -> ApproximateLocation {
+        try await currentLocationProvider.requestApproximateLocation()
+    }
+
+    public func relocationAdvice(for plantID: UUID) -> EnvironmentAdvice? {
+        relocationAdvice.first { $0.plantID == plantID }
+    }
+
+    public func relocationWarning(for plant: Plant, movingTo room: Room) -> EnvironmentAdvice? {
+        EnvironmentAdvisor.relocationWarning(for: plant, movingTo: room)
+    }
+
+    public func exportBackupJSON() throws -> String {
+        let data = try GardenBackupExporter.encodeJSON(
+            house: house,
+            rooms: rooms,
+            plants: plants,
+            diagnoses: diagnoses
+        )
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    public func deleteAllData(includeSecrets: Bool = false) async {
+        await repository.deleteHouse()
+        careGuideCache.removeAll()
+        if includeSecrets {
+            for key in SecretKey.allCases {
+                await secretStore.delete(for: key)
+            }
+        }
+        await load()
     }
 
     public func diagnoses(for plantID: UUID) -> [DiagnosisRecord] {
@@ -436,6 +482,12 @@ public final class GardenStore {
             return switch locationError {
             case .notFound: "No encontramos esa dirección. Prueba con tu ciudad o código postal"
             case .offline: "Sin conexión. Conéctate para buscar tu dirección"
+            }
+        }
+        if let currentLocError = error as? CurrentLocationError {
+            return switch currentLocError {
+            case .permissionDenied: "Activa el permiso de ubicación en los Ajustes del iPhone o escribe tu ciudad a mano"
+            case .unavailable: "No pudimos obtener tu ubicación ahora mismo. Prueba a escribir tu ciudad"
             }
         }
         if let secretError = error as? SecretStoreError {

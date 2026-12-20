@@ -86,7 +86,7 @@ struct HouseFormSheet: View {
                             icon: "location.fill",
                             fullWidth: true
                         ) {
-                            useSimulatedCurrentLocation()
+                            Task { await useCurrentLocation() }
                         }
 
                         Text("O escribe tu ciudad o dirección")
@@ -172,14 +172,10 @@ struct HouseFormSheet: View {
         }
     }
 
-    private func useSimulatedCurrentLocation() {
+    private func useCurrentLocation() async {
+        errorMessage = nil
         do {
-            selectedLocation = try ApproximateLocation(
-                exactLatitude: 40.41678,
-                exactLongitude: -3.70379,
-                zoneLabel: "Madrid"
-            )
-            errorMessage = nil
+            selectedLocation = try await store.requestCurrentApproximateLocation()
         } catch {
             errorMessage = GardenStore.userMessage(for: error)
         }

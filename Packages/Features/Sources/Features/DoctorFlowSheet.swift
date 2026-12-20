@@ -1,6 +1,9 @@
 import DesignSystem
 import Domain
 import SwiftUI
+#if os(iOS)
+import PhotosUI
+#endif
 
 public struct DoctorFlowSheet: View {
     let store: GardenStore
@@ -19,6 +22,9 @@ public struct DoctorFlowSheet: View {
     @State private var initialSanitizedPhoto: Data?
     @State private var applyWateringAdjustment = true
     @State private var followUpDays = 5
+    #if os(iOS)
+    @State private var galleryItem: PhotosPickerItem?
+    #endif
 
     private let slotDefinitions: [(index: Int, title: String, hint: String, optional: Bool)] = [
         (0, "Plano general", "Planta entera, maceta y luz de la estancia", false),
@@ -74,6 +80,22 @@ public struct DoctorFlowSheet: View {
                     Button("Cerrar") { dismiss() }
                 }
             }
+            #if os(iOS)
+            .onChange(of: galleryItem) { _, newItem in
+                guard let newItem else { return }
+                Task {
+                    if let data = try? await newItem.loadTransferable(type: Data.self) {
+                        if let nextEmpty = slotDefinitions.first(where: { photoSlots[$0.index] == nil })?.index {
+                            photoSlots[nextEmpty] = data
+                        } else {
+                            photoSlots[0] = data
+                        }
+                        errorMessage = nil
+                    }
+                    galleryItem = nil
+                }
+            }
+            #endif
         }
     }
 
@@ -151,6 +173,26 @@ public struct DoctorFlowSheet: View {
                 message: "Usa luz natural sin flash. Eliminamos los metadatos y la ubicación GPS de cada foto antes de enviarla.",
                 icon: "lock.shield.fill"
             )
+
+            #if os(iOS)
+            if photoSlots.count < 3 {
+                PhotosPicker(selection: $galleryItem, matching: .images, photoLibrary: .shared()) {
+                    HStack(spacing: SaviaSpacing.sm) {
+                        Image(systemName: "photo.on.rectangle")
+                            .accessibilityHidden(true)
+                        Text("Elegir foto de galería")
+                            .font(SaviaTypography.bodyStrong)
+                    }
+                    .foregroundStyle(SaviaColor.text)
+                    .frame(maxWidth: .infinity, minHeight: SaviaTouchTarget.buttonHeight)
+                    .background(SaviaColor.surfaceSubtle, in: Capsule())
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+                    }
+                }
+            }
+            #endif
 
             ForEach(slotDefinitions, id: \.index) { slot in
                 SaviaPhotoSlot(

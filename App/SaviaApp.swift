@@ -12,6 +12,7 @@ struct SaviaApp: App {
         let args = ProcessInfo.processInfo.arguments
         let isUITest = args.contains("UITEST_MODE")
         let isRainTest = args.contains("UITEST_RAIN_MODE")
+        let isFrostTest = args.contains("UITEST_FROST_MODE")
         let forceDueFollowUp = args.contains("UITEST_DUE_FOLLOWUP")
 
         let repository: any GardenRepository = {
@@ -21,6 +22,12 @@ struct SaviaApp: App {
             return (try? SwiftDataGardenRepository.makePersistent()) ?? InMemoryGardenRepository()
         }()
 
+        let geocoder: any LocationGeocoder = isUITest
+            ? FakeLocationGeocoder()
+            : AppleLocationGeocoder()
+        let currentLocationProvider: any CurrentLocationProvider = isUITest
+            ? FakeCurrentLocationProvider()
+            : CoreLocationProvider()
         let secretStore: any SecretStore = isUITest
             ? InMemorySecretStore()
             : KeychainSecretStore()
@@ -35,9 +42,22 @@ struct SaviaApp: App {
             : GeminiPlantDoctor(secretStore: secretStore)
         let weatherProvider: any WeatherProvider = {
             if isUITest {
+                if isFrostTest {
+                    return FakeWeatherProvider(
+                        summary: DailyWeatherSummary(
+                            temperatureCelsius: 4,
+                            minTemperatureCelsius: -1,
+                            maxTemperatureCelsius: 8,
+                            expectedRainMillimetersTomorrow: 0.0,
+                            evapotranspirationMillimeters: 1.0
+                        )
+                    )
+                }
                 return FakeWeatherProvider(
                     summary: DailyWeatherSummary(
                         temperatureCelsius: isRainTest ? 12 : 18,
+                        minTemperatureCelsius: isRainTest ? 8 : 12,
+                        maxTemperatureCelsius: isRainTest ? 15 : 22,
                         expectedRainMillimetersTomorrow: isRainTest ? 8.0 : 0.0,
                         evapotranspirationMillimeters: isRainTest ? 1.8 : 3.0
                     )
@@ -52,7 +72,8 @@ struct SaviaApp: App {
         _store = State(
             initialValue: GardenStore(
                 repository: repository,
-                geocoder: FakeLocationGeocoder(),
+                geocoder: geocoder,
+                currentLocationProvider: currentLocationProvider,
                 secretStore: secretStore,
                 plantIdentifier: plantIdentifier,
                 careGuideProvider: careGuideProvider,

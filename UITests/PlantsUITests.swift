@@ -84,11 +84,14 @@ final class PlantsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No tienes ninguna planta que coincida con Cactus"].waitForExistence(timeout: 3))
         app.buttons["Limpiar búsqueda"].tap()
 
-        // @REQ-047 Mover Romero de Terraza a Salón
+        // @REQ-047 Mover Romero de Terraza a Salón (confirma aviso de poca luz)
         romeroRow.tap()
         XCTAssertTrue(app.buttons["Mover de estancia"].waitForExistence(timeout: 5))
         app.buttons["Mover de estancia"].tap()
         app.sheets.buttons["Salón"].tap()
+        let moveWarningAlert = app.alerts["¿Mover a Salón igualmente?"]
+        XCTAssertTrue(moveWarningAlert.waitForExistence(timeout: 5))
+        moveWarningAlert.buttons["Mover igualmente"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
         let movedRomero = app.buttons["Romero, Salvia rosmarinus, en Salón"]

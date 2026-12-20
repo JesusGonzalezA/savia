@@ -1,6 +1,9 @@
 import DesignSystem
 import Domain
 import SwiftUI
+#if os(iOS)
+import PhotosUI
+#endif
 
 struct FollowUpReviewSheet: View {
     let store: GardenStore
@@ -12,6 +15,9 @@ struct FollowUpReviewSheet: View {
     @State private var controlPhotoData: Data?
     @State private var showingReschedule = false
     @State private var selectedDays = 5
+    #if os(iOS)
+    @State private var controlPickerItem: PhotosPickerItem?
+    #endif
 
     var body: some View {
         NavigationStack {
@@ -39,6 +45,24 @@ struct FollowUpReviewSheet: View {
                         ) {
                             controlPhotoData = Data([0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x02, 0xAA, 0xFF, 0xD9])
                         }
+
+                        #if os(iOS)
+                        PhotosPicker(selection: $controlPickerItem, matching: .images, photoLibrary: .shared()) {
+                            HStack(spacing: SaviaSpacing.sm) {
+                                Image(systemName: "photo.on.rectangle")
+                                    .accessibilityHidden(true)
+                                Text("Elegir foto de galería")
+                                    .font(SaviaTypography.bodyStrong)
+                            }
+                            .foregroundStyle(SaviaColor.text)
+                            .frame(maxWidth: .infinity, minHeight: SaviaTouchTarget.buttonHeight)
+                            .background(SaviaColor.surfaceSubtle, in: Capsule())
+                            .overlay {
+                                Capsule()
+                                    .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+                            }
+                        }
+                        #endif
 
                         if showingReschedule {
                             SaviaCard(isCompact: true) {
@@ -108,6 +132,17 @@ struct FollowUpReviewSheet: View {
                     Button("Cerrar") { dismiss() }
                 }
             }
+            #if os(iOS)
+            .onChange(of: controlPickerItem) { _, newItem in
+                guard let newItem else { return }
+                Task {
+                    if let data = try? await newItem.loadTransferable(type: Data.self) {
+                        controlPhotoData = data
+                    }
+                    controlPickerItem = nil
+                }
+            }
+            #endif
         }
     }
 

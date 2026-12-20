@@ -37,8 +37,8 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Savia
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Savia usa tu ubicación aproximada (~1 km) solo para consultar el tiempo de tu zona y ajustar los riegos."
         INFOPLIST_KEY_NSCameraUsageDescription: "Savia usa la cámara para hacer fotos de tus plantas e identificarlas o revisar su salud."
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.2.0"
+        CURRENT_PROJECT_VERSION: "2"
 
   SaviaUITests:
     type: bundle.ui-testing

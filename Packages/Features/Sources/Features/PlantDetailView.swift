@@ -15,6 +15,8 @@ struct PlantDetailView: View {
     @State private var showingDoctorSheet = false
     @State private var showingMoveDialog = false
     @State private var showingDeleteAlert = false
+    @State private var pendingMoveRoom: Room?
+    @State private var pendingMoveWarning: EnvironmentAdvice?
 
     private var plant: Plant? {
         store.plants.first { $0.id == plantID }
@@ -32,6 +34,14 @@ struct PlantDetailView: View {
                 VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
                     headerSection(plant: plant, room: room)
                     wateringStatusSection(plant: plant)
+                    if let tip = store.relocationAdvice(for: plant.id) {
+                        SaviaBanner(
+                            variant: .info,
+                            title: "Consejo de ubicación",
+                            message: tip.suggestedRoomName.map { "\(tip.message) Sugerencia: mover a \($0)." } ?? tip.message,
+                            icon: "sun.max"
+                        )
+                    }
                     careSection(plant: plant)
                     healthHistorySection(plant: plant)
                     actionsSection(plant: plant)
@@ -60,11 +70,37 @@ struct PlantDetailView: View {
             if let plant {
                 ForEach(store.rooms.filter { $0.id != plant.roomID }) { room in
                     Button(room.name) {
-                        Task { try? await store.movePlant(id: plant.id, toRoom: room.id) }
+                        if let warning = store.relocationWarning(for: plant, movingTo: room) {
+                            pendingMoveRoom = room
+                            pendingMoveWarning = warning
+                        } else {
+                            Task { try? await store.movePlant(id: plant.id, toRoom: room.id) }
+                        }
                     }
                 }
             }
             Button("Cancelar", role: .cancel) {}
+        }
+        .alert(
+            "¿Mover a \(pendingMoveRoom?.name ?? "") igualmente?",
+            isPresented: Binding(
+                get: { pendingMoveRoom != nil },
+                set: { if !$0 { pendingMoveRoom = nil; pendingMoveWarning = nil } }
+            )
+        ) {
+            Button("Cancelar", role: .cancel) {
+                pendingMoveRoom = nil
+                pendingMoveWarning = nil
+            }
+            Button("Mover igualmente") {
+                if let room = pendingMoveRoom {
+                    Task { try? await store.movePlant(id: plantID, toRoom: room.id) }
+                }
+                pendingMoveRoom = nil
+                pendingMoveWarning = nil
+            }
+        } message: {
+            Text(pendingMoveWarning?.message ?? "")
         }
         .alert("¿Borrar \(displayName)?", isPresented: $showingDeleteAlert) {
             Button("Cancelar", role: .cancel) {}

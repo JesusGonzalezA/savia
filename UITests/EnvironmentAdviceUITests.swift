@@ -1,0 +1,96 @@
+import XCTest
+
+final class EnvironmentAdviceUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        super.setUp()
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["UITEST_MODE", "UITEST_FROST_MODE"]
+        app.launch()
+    }
+
+    @MainActor
+    func testFrostVentilationRelocationAndDeleteAllData() {
+        // 1. Casa + Pasillo (interior, poca luz, calefacción + ventana) + Terraza (exterior, sol directo)
+        app.tabBars.buttons["Casa"].tap()
+        XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
+        app.buttons["Crear mi casa"].tap()
+
+        let houseName = app.textFields["Nombre de la casa"]
+        XCTAssertTrue(houseName.waitForExistence(timeout: 5))
+        houseName.tap()
+        houseName.typeText("Mi piso\n")
+        app.buttons["Usar ubicación actual"].tap()
+        app.buttons["Guardar casa"].tap()
+        XCTAssertTrue(app.staticTexts["Mi piso"].waitForExistence(timeout: 5))
+
+        // Pasillo con poca luz, calefacción y ventana
+        app.buttons["Añadir estancia"].tap()
+        let pasilloName = app.textFields["Nombre de la estancia"]
+        XCTAssertTrue(pasilloName.waitForExistence(timeout: 5))
+        pasilloName.tap()
+        pasilloName.typeText("Pasillo\n")
+        app.buttons["Nivel de luz: Poca. Lejos de la ventana, se necesita luz para leer"].tap()
+        app.switches["Calefacción"].tap()
+        app.switches["Ventana que se puede abrir"].tap()
+        app.buttons["Guardar estancia"].tap()
+        XCTAssertTrue(app.buttons["Pasillo, interior, poca luz, 0 plantas"].waitForExistence(timeout: 5))
+
+        // Terraza exterior sol directo
+        app.buttons["Añadir estancia"].tap()
+        let terrazaName = app.textFields["Nombre de la estancia"]
+        XCTAssertTrue(terrazaName.waitForExistence(timeout: 5))
+        terrazaName.tap()
+        terrazaName.typeText("Terraza\n")
+        app.buttons["Exterior"].tap()
+        app.buttons["Nivel de luz: Sol directo. El sol da de lleno varias horas al día"].tap()
+        app.buttons["Guardar estancia"].tap()
+        XCTAssertTrue(app.buttons["Terraza, exterior, sol directo, 0 plantas"].waitForExistence(timeout: 5))
+
+        // 2. Añadir Romero en Pasillo (mal ubicado) y Albahaca en Terraza (sensible a heladas)
+        addManualPlant(speciesChip: "Salvia rosmarinus (Romero)", customSpecies: nil, roomName: "Pasillo")
+        addManualPlant(speciesChip: nil, customSpecies: "Ocimum basilicum", roomName: "Terraza")
+
+        // 3. Verificar consejos en pantalla Hoy (@REQ-140, @REQ-141)
+        app.tabBars.buttons["Hoy"].tap()
+        XCTAssertTrue(app.staticTexts["Consejos"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Ventila Pasillo'")).firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Aviso de helada'")).firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Sugerencia: mover a Terraza'")).firstMatch.exists)
+
+        // 4. Ajustes: verificar exportación y borrar todos los datos (#29 local, #30)
+        app.tabBars.buttons["Ajustes"].tap()
+        XCTAssertTrue(app.buttons["Exportar mis datos"].waitForExistence(timeout: 5))
+        app.buttons["Borrar todos mis datos"].tap()
+
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Borrar todo"].tap()
+
+        app.tabBars.buttons["Casa"].tap()
+        XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func addManualPlant(speciesChip: String?, customSpecies: String?, roomName: String) {
+        app.tabBars.buttons["Plantas"].tap()
+        XCTAssertTrue(app.buttons["Añadir planta"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Añadir planta"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Escribir especie a mano"].waitForExistence(timeout: 5))
+        app.buttons["Escribir especie a mano"].tap()
+
+        if let speciesChip {
+            app.buttons[speciesChip].tap()
+        } else if let customSpecies {
+            let field = app.textFields["Nombre de la especie"]
+            field.tap()
+            field.typeText("\(customSpecies)\n")
+        }
+
+        app.buttons["Estancia: \(roomName)"].tap()
+        app.buttons["Guardar planta"].tap()
+        XCTAssertFalse(app.navigationBars["Añadir planta"].waitForExistence(timeout: 2))
+    }
+}
