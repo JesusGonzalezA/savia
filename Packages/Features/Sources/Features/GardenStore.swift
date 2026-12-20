@@ -12,6 +12,12 @@ public final class GardenStore {
     public private(set) var plantNetSuffix: String?
     public private(set) var geminiSuffix: String?
 
+    public private(set) var weather: DailyWeatherSummary?
+    public private(set) var todayPlan: TodayWateringPlan = .empty
+    public private(set) var environmentAdvice: [EnvironmentAdvice] = []
+    public private(set) var reminderSettings: DailyReminderSettings = DailyReminderSettings()
+    public private(set) var notificationPermissionDenied = false
+
     public let isUITestMode: Bool
 
     private let repository: any GardenRepository
@@ -19,6 +25,8 @@ public final class GardenStore {
     private let secretStore: any SecretStore
     private let plantIdentifier: any PlantIdentifier
     private let careGuideProvider: any CareGuideProvider
+    private let weatherProvider: any WeatherProvider
+    private let notificationScheduler: any NotificationScheduler
     private let photoStripper: any PhotoMetadataStripper
     private var careGuideCache: [String: CareGuide] = [:]
 
@@ -28,6 +36,8 @@ public final class GardenStore {
         secretStore: any SecretStore,
         plantIdentifier: any PlantIdentifier,
         careGuideProvider: any CareGuideProvider,
+        weatherProvider: any WeatherProvider,
+        notificationScheduler: any NotificationScheduler,
         photoStripper: any PhotoMetadataStripper = JPEGMetadataStripper(),
         isUITestMode: Bool = false
     ) {
@@ -36,6 +46,8 @@ public final class GardenStore {
         self.secretStore = secretStore
         self.plantIdentifier = plantIdentifier
         self.careGuideProvider = careGuideProvider
+        self.weatherProvider = weatherProvider
+        self.notificationScheduler = notificationScheduler
         self.photoStripper = photoStripper
         self.isUITestMode = isUITestMode
     }
@@ -46,6 +58,86 @@ public final class GardenStore {
         plants = await repository.fetchPlants(inRoom: nil)
         plantNetSuffix = await secretStore.maskedSuffix(for: .plantNet)
         geminiSuffix = await secretStore.maskedSuffix(for: .gemini)
+        reminderSettings = await notificationScheduler.loadSettings()
+        await refreshTodayPlan()
+    }
+
+    public func refreshTodayPlan(now: Date = .now) async {
+        guard let house else {
+            weather = nil
+            todayPlan = .empty
+            environmentAdvice = []
+            await notificationScheduler.syncPendingCount(0)
+            return
+        }
+
+        let resolvedWeather: DailyWeatherSummary
+        do {
+            resolvedWeather = try await weatherProvider.forecast(for: house.location)
+        } catch {
+            // Degradación elegante sin conexión: clima templado base (@REQ-104).
+            resolvedWeather = weather ?? DailyWeatherSummary(
+                temperatureCelsius: 14,
+                expectedRainMillimetersTomorrow: 0,
+                evapotranspirationMillimeters: 2.5
+            )
+        }
+        weather = resolvedWeather
+
+        let plan = WateringEngine.planForToday(
+            plants: plants,
+            rooms: rooms,
+            weather: resolvedWeather,
+            now: now
+        )
+        todayPlan = plan
+
+        environmentAdvice = EnvironmentAdvisor.dailyAdvice(
+            rooms: rooms,
+            plants: plants,
+            needsByPlantID: [:],
+            forecast: EnvironmentForecast(
+                minTemperatureCelsius: resolvedWeather.temperatureCelsius - 4,
+                maxTemperatureCelsius: resolvedWeather.temperatureCelsius + 4
+            )
+        )
+
+        await notificationScheduler.syncPendingCount(plan.dueToday.count)
+    }
+
+    public func markWatered(plantID: UUID, now: Date = .now) async throws {
+        guard var plant = plants.first(where: { $0.id == plantID }),
+              let room = room(for: plant.roomID) else {
+            throw PlantValidationError.plantNotFound
+        }
+        let currentWeather = weather ?? DailyWeatherSummary(
+            temperatureCelsius: 14,
+            expectedRainMillimetersTomorrow: 0,
+            evapotranspirationMillimeters: 2.5
+        )
+        let profile = WateringProfile.forSpecies(plant.species.scientificName)
+        let season = WateringEngine.currentSeason(for: now)
+        let rec = WateringEngine.calculate(
+            profile: profile,
+            room: room,
+            season: season,
+            weather: currentWeather
+        )
+        let interval = plant.customWateringIntervalDays ?? rec.intervalDays
+        plant.lastWateredAt = now
+        plant.nextWateringDate = WateringEngine.nextWateringDate(from: now, intervalDays: interval)
+        try await repository.updatePlant(plant)
+        await load()
+    }
+
+    public func updateReminder(isEnabled: Bool, hour: Int, minute: Int) async {
+        let desired = DailyReminderSettings(isEnabled: isEnabled, hour: hour, minute: minute)
+        let status = await notificationScheduler.updateSettings(
+            desired,
+            pendingTodayCount: todayPlan.dueToday.count
+        )
+        reminderSettings = await notificationScheduler.loadSettings()
+        notificationPermissionDenied = (status == .denied)
     }
 
     public func plantCount(in roomID: UUID) -> Int {

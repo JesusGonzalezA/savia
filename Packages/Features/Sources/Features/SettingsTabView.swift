@@ -38,6 +38,64 @@ public struct SettingsTabView: View {
                     }
 
                     VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+                        Text("Notificaciones")
+                            .font(SaviaTypography.headline)
+                            .foregroundStyle(SaviaColor.text)
+
+                        SaviaCard(isCompact: true) {
+                            VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+                                SaviaToggle(
+                                    "Aviso diario de riego",
+                                    subtitle: "Un único resumen si hay plantas por regar hoy",
+                                    isOn: Binding(
+                                        get: { store.reminderSettings.isEnabled },
+                                        set: { enabled in
+                                            Task {
+                                                await store.updateReminder(
+                                                    isEnabled: enabled,
+                                                    hour: store.reminderSettings.hour,
+                                                    minute: store.reminderSettings.minute
+                                                )
+                                            }
+                                        }
+                                    )
+                                )
+
+                                if store.reminderSettings.isEnabled {
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        HStack(spacing: SaviaSpacing.xs) {
+                                            ForEach([8, 9, 10, 20], id: \.self) { hour in
+                                                let label = String(format: "%02d:00", hour)
+                                                SaviaChip(
+                                                    label,
+                                                    icon: "clock",
+                                                    isSelected: store.reminderSettings.hour == hour
+                                                ) {
+                                                    Task {
+                                                        await store.updateReminder(
+                                                            isEnabled: true,
+                                                            hour: hour,
+                                                            minute: 0
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if store.notificationPermissionDenied {
+                            SaviaBanner(
+                                variant: .warning,
+                                title: "Permiso desactivado",
+                                message: "Activa las notificaciones para Savia en los Ajustes del iPhone para recibir recordatorios diarios."
+                            )
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: SaviaSpacing.md) {
                         Text("Privacidad")
                             .font(SaviaTypography.headline)
                             .foregroundStyle(SaviaColor.text)

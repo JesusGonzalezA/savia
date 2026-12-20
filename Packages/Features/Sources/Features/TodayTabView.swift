@@ -1,0 +1,206 @@
+import DesignSystem
+import Domain
+import SwiftUI
+
+public struct TodayTabView: View {
+    @Bindable private var store: GardenStore
+
+    public init(store: GardenStore) {
+        self.store = store
+    }
+
+    public var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                    if let house = store.house {
+                        weatherCard(house: house)
+                        wateringSections
+                        adviceSection
+                    } else {
+                        SaviaEmptyState(
+                            icon: "house",
+                            title: "Bienvenido a Savia",
+                            message: "Empieza registrando tu casa en la pestaña Casa para recibir consejos de riego adaptados a tu clima."
+                        )
+                    }
+                }
+                .padding(SaviaSpacing.lg)
+            }
+            .background(SaviaColor.bg)
+            .navigationTitle("Hoy")
+        }
+    }
+
+    @ViewBuilder
+    private func weatherCard(house: House) -> some View {
+        let weather = store.weather ?? DailyWeatherSummary(
+            temperatureCelsius: 14,
+            expectedRainMillimetersTomorrow: 0,
+            evapotranspirationMillimeters: 2.5
+        )
+        let rainExpected = weather.expectedRainMillimetersTomorrow >= WateringEngine.sufficientRainMillimeters
+
+        SaviaCard(isCompact: true) {
+            HStack(spacing: SaviaSpacing.md) {
+                Text("\(Int(weather.temperatureCelsius.rounded()))°")
+                    .font(SaviaTypography.display)
+                    .foregroundStyle(SaviaColor.text)
+
+                VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                    Text(house.location.zoneLabel)
+                        .font(SaviaTypography.bodyStrong)
+                        .foregroundStyle(SaviaColor.text)
+                    Text(
+                        rainExpected
+                            ? "Lluvia prevista mañana · \(Int(weather.expectedRainMillimetersTomorrow.rounded())) l/m²"
+                            : "Sin lluvia significativa prevista"
+                    )
+                    .font(SaviaTypography.subhead)
+                    .foregroundStyle(rainExpected ? SaviaColor.water : SaviaColor.textMuted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Image(systemName: rainExpected ? "cloud.rain.fill" : "sun.max.fill")
+                    .font(SaviaTypography.title)
+                    .foregroundStyle(rainExpected ? SaviaColor.water : SaviaColor.warn)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var wateringSections: some View {
+        let plan = store.todayPlan
+        if store.plants.isEmpty {
+            SaviaEmptyState(
+                icon: "leaf",
+                title: "Aún no tienes plantas",
+                message: "Añade tu primera planta en la pestaña Plantas para ver cuándo y cuánto regarla."
+            )
+        } else if plan.dueToday.isEmpty && plan.postponedByRain.isEmpty {
+            SaviaEmptyState(
+                icon: "checkmark.circle",
+                title: "Hoy no toca regar ninguna planta",
+                message: upcomingMessage(for: plan.nextUpcomingDate)
+            )
+        } else {
+            if !plan.dueToday.isEmpty {
+                VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                    Text("Regar hoy · \(plan.dueToday.count)")
+                        .font(SaviaTypography.headline)
+                        .foregroundStyle(SaviaColor.text)
+
+                    ForEach(plan.dueToday) { task in
+                        wateringRow(task: task, postponed: false)
+                    }
+                }
+            }
+
+            if !plan.postponedByRain.isEmpty {
+                VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                    Text("Puedes saltártelo")
+                        .font(SaviaTypography.headline)
+                        .foregroundStyle(SaviaColor.text)
+
+                    ForEach(plan.postponedByRain) { task in
+                        wateringRow(task: task, postponed: true)
+                    }
+                }
+            }
+        }
+    }
+
+    private func wateringRow(task: WateringTask, postponed: Bool) -> some View {
+        SaviaCard(isCompact: true) {
+            HStack(spacing: SaviaSpacing.md) {
+                VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                    Text(task.plantDisplayName)
+                        .font(SaviaTypography.bodyStrong)
+                        .foregroundStyle(SaviaColor.text)
+                    Text(postponed ? "\(task.roomName) · \(task.postponeReason ?? "Previsión de lluvia")" : task.roomName)
+                        .font(SaviaTypography.subhead)
+                        .foregroundStyle(SaviaColor.textMuted)
+                    if !postponed {
+                        SaviaBadge("\(task.amountMilliliters) ml", tone: .water, icon: "drop.fill")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                SaviaButton(
+                    "Hecho",
+                    variant: postponed ? .secondary : .primary,
+                    size: .compact,
+                    icon: "checkmark"
+                ) {
+                    Task { try? await store.markWatered(plantID: task.plantID) }
+                }
+                .accessibilityLabel(
+                    postponed
+                        ? "Regar \(task.plantDisplayName) igualmente"
+                        : "Marcar \(task.plantDisplayName) como regada"
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var adviceSection: some View {
+        if !store.environmentAdvice.isEmpty {
+            VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                Text("Consejos")
+                    .font(SaviaTypography.headline)
+                    .foregroundStyle(SaviaColor.text)
+
+                ForEach(Array(store.environmentAdvice.enumerated()), id: \.offset) { _, item in
+                    SaviaBanner(
+                        variant: bannerVariant(for: item.kind),
+                        title: adviceTitle(for: item.kind),
+                        message: item.message,
+                        icon: adviceIcon(for: item.kind)
+                    )
+                }
+            }
+        }
+    }
+
+    private func upcomingMessage(for date: Date?) -> String {
+        guard let date else {
+            return "Todo al día por ahora."
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "es_ES")
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return "Próximo riego previsto: \(formatter.string(from: date))."
+    }
+
+    private func bannerVariant(for kind: EnvironmentAdviceKind) -> SaviaBanner.Variant {
+        switch kind {
+        case .frostWarning, .heatwaveWarning: .warning
+        case .ventilateRoom: .tip
+        default: .info
+        }
+    }
+
+    private func adviceTitle(for kind: EnvironmentAdviceKind) -> String {
+        switch kind {
+        case .ventilateRoom: "Ventilación"
+        case .frostWarning: "Aviso de helada"
+        case .heatwaveWarning: "Ola de calor"
+        case .relocationTooDark: "Poca luz"
+        case .relocationDirectSunBurn: "Demasiado sol directo"
+        case .relocationMoveIndoors: "Planta de interior"
+        }
+    }
+
+    private func adviceIcon(for kind: EnvironmentAdviceKind) -> String {
+        switch kind {
+        case .ventilateRoom: "wind"
+        case .frostWarning: "snowflake"
+        case .heatwaveWarning: "thermometer.sun.fill"
+        default: "sun.max"
+        }
+    }
+}

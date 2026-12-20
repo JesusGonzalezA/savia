@@ -9,7 +9,17 @@ struct SaviaApp: App {
     @State private var store: GardenStore
 
     init() {
-        let isUITest = ProcessInfo.processInfo.arguments.contains("UITEST_MODE")
+        let args = ProcessInfo.processInfo.arguments
+        let isUITest = args.contains("UITEST_MODE")
+        let isRainTest = args.contains("UITEST_RAIN_MODE")
+
+        let repository: any GardenRepository = {
+            if isUITest {
+                return InMemoryGardenRepository()
+            }
+            return (try? SwiftDataGardenRepository.makePersistent()) ?? InMemoryGardenRepository()
+        }()
+
         let secretStore: any SecretStore = isUITest
             ? InMemorySecretStore()
             : KeychainSecretStore()
@@ -19,14 +29,31 @@ struct SaviaApp: App {
         let careGuideProvider: any CareGuideProvider = isUITest
             ? FakeCareGuideProvider()
             : GeminiCareGuideProvider(secretStore: secretStore)
+        let weatherProvider: any WeatherProvider = {
+            if isUITest {
+                return FakeWeatherProvider(
+                    summary: DailyWeatherSummary(
+                        temperatureCelsius: isRainTest ? 12 : 18,
+                        expectedRainMillimetersTomorrow: isRainTest ? 8.0 : 0.0,
+                        evapotranspirationMillimeters: isRainTest ? 1.8 : 3.0
+                    )
+                )
+            }
+            return OpenMeteoWeatherProvider()
+        }()
+        let notificationScheduler: any NotificationScheduler = isUITest
+            ? InMemoryNotificationScheduler()
+            : LocalNotificationScheduler()
 
         _store = State(
             initialValue: GardenStore(
-                repository: InMemoryGardenRepository(),
+                repository: repository,
                 geocoder: FakeLocationGeocoder(),
                 secretStore: secretStore,
                 plantIdentifier: plantIdentifier,
                 careGuideProvider: careGuideProvider,
+                weatherProvider: weatherProvider,
+                notificationScheduler: notificationScheduler,
                 isUITestMode: isUITest
             )
         )
@@ -47,19 +74,8 @@ struct ContentView: View {
 
     var body: some View {
         TabView {
-            NavigationStack {
-                ScrollView {
-                    SaviaEmptyState(
-                        icon: "leaf",
-                        title: "Bienvenido a Savia",
-                        message: "Empieza registrando tu casa para recibir consejos de riego adaptados a tu clima."
-                    )
-                    .padding(SaviaSpacing.lg)
-                }
-                .background(SaviaColor.bg)
-                .navigationTitle("Hoy")
-            }
-            .tabItem { Label("Hoy", systemImage: "drop") }
+            TodayTabView(store: store)
+                .tabItem { Label("Hoy", systemImage: "drop") }
 
             PlantsTabView(store: store)
                 .tabItem { Label("Plantas", systemImage: "leaf") }

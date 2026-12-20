@@ -30,6 +30,7 @@ struct PlantDetailView: View {
                 let room = store.room(for: plant.roomID)
                 VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
                     headerSection(plant: plant, room: room)
+                    wateringStatusSection(plant: plant)
                     careSection(plant: plant)
                     actionsSection(plant: plant)
                 }
@@ -93,6 +94,48 @@ struct PlantDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+
+    private func wateringStatusSection(plant: Plant) -> some View {
+        let calendar = Calendar.current
+        let lastText: String = {
+            guard let last = plant.lastWateredAt else { return "Sin riegos registrados" }
+            if calendar.isDateInToday(last) { return "Regada hoy" }
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "es_ES")
+            formatter.dateStyle = .medium
+            formatter.timeStyle = .none
+            return "Último riego: \(formatter.string(from: last))"
+        }()
+        let nextText: String = {
+            guard let next = plant.nextWateringDate else { return "Pendiente hoy" }
+            if calendar.isDateInToday(next) { return "Próximo riego: hoy" }
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "es_ES")
+            formatter.dateStyle = .medium
+            formatter.timeStyle = .none
+            return "Próximo riego: \(formatter.string(from: next))"
+        }()
+
+        return SaviaCard(isCompact: true) {
+            HStack(spacing: SaviaSpacing.md) {
+                Image(systemName: "drop.fill")
+                    .font(SaviaTypography.title)
+                    .foregroundStyle(SaviaColor.water)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                    Text(lastText)
+                        .font(SaviaTypography.bodyStrong)
+                        .foregroundStyle(SaviaColor.text)
+                    Text(nextText)
+                        .font(SaviaTypography.subhead)
+                        .foregroundStyle(SaviaColor.textMuted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func careSection(plant: Plant) -> some View {
@@ -283,7 +326,10 @@ private struct EditPlantSheet: View {
                 species: updatedSpecies,
                 nickname: nickname,
                 roomID: plant.roomID,
-                photoData: plant.photoData
+                photoData: plant.photoData,
+                lastWateredAt: plant.lastWateredAt,
+                nextWateringDate: plant.nextWateringDate,
+                customWateringIntervalDays: plant.customWateringIntervalDays
             )
             try await store.updatePlant(updatedPlant)
             dismiss()
