@@ -20,6 +20,11 @@ public protocol WeatherProvider: Sendable {
     func forecast(for location: ApproximateLocation) async throws -> DailyWeatherSummary
 }
 
+public enum RoomDeletionStrategy: Sendable, Equatable {
+    case deletePlants
+    case movePlants(toRoom: UUID)
+}
+
 public protocol GardenRepository: Sendable {
     func fetchHouse() async -> House?
     func createHouse(_ house: House) async throws
@@ -28,12 +33,18 @@ public protocol GardenRepository: Sendable {
 
     func fetchRooms() async -> [Room]
     func addRoom(_ room: Room) async throws
-    func deleteRoom(id: UUID) async
+    func deleteRoom(id: UUID, strategy: RoomDeletionStrategy) async throws
+
+    func fetchPlants(inRoom roomID: UUID?) async -> [Plant]
+    func addPlant(_ plant: Plant) async throws
+    func movePlant(id: UUID, toRoom destinationRoomID: UUID) async throws
+    func deletePlant(id: UUID) async
 }
 
 public actor InMemoryGardenRepository: GardenRepository {
     private var house: House?
     private var rooms: [Room] = []
+    private var plants: [Plant] = []
 
     public init() {}
 
@@ -58,6 +69,7 @@ public actor InMemoryGardenRepository: GardenRepository {
     public func deleteHouse() {
         self.house = nil
         self.rooms = []
+        self.plants = []
     }
 
     public func fetchRooms() -> [Room] {
@@ -75,8 +87,48 @@ public actor InMemoryGardenRepository: GardenRepository {
         rooms.append(room)
     }
 
-    public func deleteRoom(id: UUID) {
+    public func deleteRoom(id: UUID, strategy: RoomDeletionStrategy = .deletePlants) throws {
+        switch strategy {
+        case .deletePlants:
+            plants.removeAll { $0.roomID == id }
+        case .movePlants(let destinationRoomID):
+            guard destinationRoomID != id else {
+                throw PlantValidationError.cannotMoveToSameRoom
+            }
+            guard rooms.contains(where: { $0.id == destinationRoomID }) else {
+                throw PlantValidationError.roomNotFound
+            }
+            for index in plants.indices where plants[index].roomID == id {
+                plants[index].roomID = destinationRoomID
+            }
+        }
         rooms.removeAll { $0.id == id }
+    }
+
+    public func fetchPlants(inRoom roomID: UUID? = nil) -> [Plant] {
+        guard let roomID else { return plants }
+        return plants.filter { $0.roomID == roomID }
+    }
+
+    public func addPlant(_ plant: Plant) throws {
+        guard rooms.contains(where: { $0.id == plant.roomID }) else {
+            throw PlantValidationError.roomNotFound
+        }
+        plants.append(plant)
+    }
+
+    public func movePlant(id: UUID, toRoom destinationRoomID: UUID) throws {
+        guard let index = plants.firstIndex(where: { $0.id == id }) else {
+            throw PlantValidationError.plantNotFound
+        }
+        guard rooms.contains(where: { $0.id == destinationRoomID }) else {
+            throw PlantValidationError.roomNotFound
+        }
+        plants[index].roomID = destinationRoomID
+    }
+
+    public func deletePlant(id: UUID) {
+        plants.removeAll { $0.id == id }
     }
 
     private static func normalizedKey(_ text: String) -> String {
