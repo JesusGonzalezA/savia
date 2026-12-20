@@ -62,7 +62,7 @@ public actor OpenMeteoWeatherProvider: WeatherProvider {
             URLQueryItem(name: "latitude", value: String(format: "%.2f", location.latitude)),
             URLQueryItem(name: "longitude", value: String(format: "%.2f", location.longitude)),
             URLQueryItem(name: "current", value: "temperature_2m"),
-            URLQueryItem(name: "daily", value: "precipitation_sum,et0_fao_evapotranspiration"),
+            URLQueryItem(name: "daily", value: "precipitation_sum,et0_fao_evapotranspiration,temperature_2m_min,temperature_2m_max"),
             URLQueryItem(name: "forecast_days", value: "2"),
             URLQueryItem(name: "timezone", value: "auto"),
         ]
@@ -83,6 +83,8 @@ public actor OpenMeteoWeatherProvider: WeatherProvider {
             }
             let summary = DailyWeatherSummary(
                 temperatureCelsius: decoded.current.temperature2m,
+                minTemperatureCelsius: decoded.daily.temperatureMin?.first,
+                maxTemperatureCelsius: decoded.daily.temperatureMax?.first,
                 expectedRainMillimetersTomorrow: rainTomorrow,
                 evapotranspirationMillimeters: et0
             )
@@ -108,9 +110,13 @@ private struct OpenMeteoResponse: Decodable {
     struct Daily: Decodable {
         let precipitationSum: [Double]
         let et0: [Double]
+        let temperatureMin: [Double]?
+        let temperatureMax: [Double]?
         enum CodingKeys: String, CodingKey {
             case precipitationSum = "precipitation_sum"
             case et0 = "et0_fao_evapotranspiration"
+            case temperatureMin = "temperature_2m_min"
+            case temperatureMax = "temperature_2m_max"
         }
     }
 

@@ -161,3 +161,23 @@ public struct FakePlantDoctor: PlantDoctor {
         )
     }
 }
+
+/// Proveedor de ubicación actual falso para simulador y tests E2E.
+public struct FakeCurrentLocationProvider: CurrentLocationProvider {
+    public let simulatedDenied: Bool
+
+    public init(simulatedDenied: Bool = false) {
+        self.simulatedDenied = simulatedDenied
+    }
+
+    public func requestApproximateLocation() async throws -> ApproximateLocation {
+        if simulatedDenied {
+            throw CurrentLocationError.permissionDenied
+        }
+        return try ApproximateLocation(
+            exactLatitude: 40.41678,
+            exactLongitude: -3.70379,
+            zoneLabel: "Madrid"
+        )
+    }
+}

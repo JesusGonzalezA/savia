@@ -31,7 +31,9 @@ struct AdaptersTests {
           "current": { "temperature_2m": 12.5 },
           "daily": {
             "precipitation_sum": [0.0, 8.4],
-            "et0_fao_evapotranspiration": [2.3, 1.9]
+            "et0_fao_evapotranspiration": [2.3, 1.9],
+            "temperature_2m_min": [-1.2, 0.5],
+            "temperature_2m_max": [8.7, 9.1]
           }
         }
         """
@@ -44,6 +46,8 @@ struct AdaptersTests {
 
         let first = try await provider.forecast(for: madrid)
         #expect(first.temperatureCelsius == 12.5)
+        #expect(first.minTemperatureCelsius == -1.2)
+        #expect(first.maxTemperatureCelsius == 8.7)
         #expect(first.expectedRainMillimetersTomorrow == 8.4)
         #expect(first.evapotranspirationMillimeters == 2.3)
 
