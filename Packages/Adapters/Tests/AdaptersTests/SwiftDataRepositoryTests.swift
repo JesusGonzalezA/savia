@@ -48,10 +48,26 @@ struct SwiftDataRepositoryTests {
         #expect(await repo.fetchRooms().count == 1)
         #expect(await repo.fetchPlants(inRoom: terraza.id).count == 1)
 
+        let diagResult = DiagnosisResult(
+            primaryHypothesis: "Probable exceso de riego",
+            confidence: 0.86,
+            severity: .medium,
+            actionSteps: ["Espaciar riego"],
+            suggestedIntervalDays: 10
+        )
+        var diag = DiagnosisRecord(plantID: moni.id, symptoms: [.yellowLeaves], result: diagResult, followUpDate: now)
+        try await repo.saveDiagnosis(diag)
+        #expect(await repo.fetchDiagnoses(forPlant: moni.id).count == 1)
+
+        diag.isResolved = true
+        try await repo.updateDiagnosis(diag)
+        #expect(await repo.fetchDiagnoses(forPlant: moni.id).first?.isResolved == true)
+
         await repo.deleteHouse()
         #expect(await repo.fetchHouse() == nil)
         #expect(await repo.fetchRooms().isEmpty)
         #expect(await repo.fetchPlants(inRoom: nil).isEmpty)
+        #expect(await repo.fetchDiagnoses(forPlant: nil).isEmpty)
     }
 }
 #endif

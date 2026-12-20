@@ -120,3 +120,44 @@ public struct FakeWeatherProvider: WeatherProvider {
         summary
     }
 }
+
+/// Doctor de plantas falso determinista para desarrollo y tests E2E (@REQ-120, @REQ-121).
+public struct FakePlantDoctor: PlantDoctor {
+    public init() {}
+
+    public func diagnose(_ request: DiagnosisRequest) async throws -> DiagnosisResult {
+        if request.symptoms.contains(.pests) {
+            return DiagnosisResult(
+                primaryHypothesis: "Posible araña roja o cochinilla",
+                confidence: 0.82,
+                severity: .medium,
+                ruledOutCauses: ["Exceso de riego", "Falta de abono"],
+                observations: ["Restos o telarañas en el envés de las hojas"],
+                actionSteps: [
+                    "Aísla la planta de otras cercanas durante unos días.",
+                    "Limpia el envés de las hojas con un paño húmedo y jabón potásico.",
+                    "Revisa la evolución en 5 días."
+                ],
+                suggestedIntervalDays: nil,
+                suggestedFollowUpDays: 5
+            )
+        }
+        return DiagnosisResult(
+            primaryHypothesis: "Probable exceso de riego",
+            confidence: 0.86,
+            severity: .medium,
+            ruledOutCauses: ["Plaga de araña roja", "Quemadura solar"],
+            observations: [
+                "Hojas inferiores amarillentas sin firmeza",
+                "Posible sustrato húmedo durante varios días"
+            ],
+            actionSteps: [
+                "No riegues hasta que los 5 cm superiores estén secos.",
+                "Comprueba que el plato no retiene agua y que la maceta drena bien.",
+                "Retira las hojas completamente amarillas con tijeras limpias."
+            ],
+            suggestedIntervalDays: 10,
+            suggestedFollowUpDays: 5
+        )
+    }
+}

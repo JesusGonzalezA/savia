@@ -206,6 +206,61 @@ struct AdaptersTests {
         #expect(deniedStatus == .denied)
         #expect(await deniedScheduler.scheduledCount == 0)
     }
+
+    @Test("GeminiPlantDoctor exige clave, envía solo especie/síntomas/fotos limpias y parsea JSON (@REQ-120)")
+    func geminiPlantDoctorPrivacyAndParsing() async throws {
+        let secrets = InMemorySecretStore()
+        let rawJPEG = Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00, 0xFF, 0xDA, 0x00, 0x02, 0xFF, 0xD9])
+        let sanitized = try JPEGMetadataStripper().stripMetadata(from: rawJPEG)
+        let req = try DiagnosisRequest(
+            speciesScientificName: "Monstera deliciosa",
+            symptoms: [.yellowLeaves],
+            note: "Hace 4 días",
+            photos: [sanitized]
+        )
+
+        let unconfigured = GeminiPlantDoctor(secretStore: secrets, client: StubHTTPClient(responses: []))
+        await #expect(throws: AIProviderError.missingAPIKey(.gemini)) {
+            try await unconfigured.diagnose(req)
+        }
+
+        try await secrets.save("test-gemini-key", for: .gemini)
+        let diagJSON = """
+        {
+          "primaryHypothesis": "Probable exceso de riego",
+          "confidence": 0.86,
+          "severity": "medium",
+          "ruledOutCauses": ["Araña roja"],
+          "observations": ["Hojas amarillas"],
+          "actionSteps": ["Espaciar riego"],
+          "suggestedIntervalDays": 10,
+          "suggestedFollowUpDays": 5
+        }
+        """
+        let envelope = """
+        {
+          "candidates": [{
+            "content": {
+              "parts": [{ "text": \(String(data: try JSONEncoder().encode(diagJSON), encoding: .utf8)!) }]
+            }
+          }]
+        }
+        """
+        let spy = StubHTTPClient(responses: [.success((Data(envelope.utf8), 200))])
+        let doctor = GeminiPlantDoctor(secretStore: secrets, client: spy)
+
+        let result = try await doctor.diagnose(req)
+        #expect(result.primaryHypothesis == "Probable exceso de riego")
+        #expect(result.confidencePercent == 86)
+        #expect(result.suggestedIntervalDays == 10)
+        #expect(result.suggestedFollowUpDays == 5)
+
+        let sentBody = String(decoding: (await spy.lastRequest)?.httpBody ?? Data(), as: UTF8.self)
+        #expect(sentBody.contains("Monstera deliciosa"))
+        #expect(sentBody.contains("Hojas amarillas"))
+        #expect(!sentBody.contains("Madrid"))
+        #expect(!sentBody.contains("Mi piso"))
+    }
 }
 
 private actor StubHTTPClient: HTTPClient {

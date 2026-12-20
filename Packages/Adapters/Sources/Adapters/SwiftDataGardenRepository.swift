@@ -129,18 +129,60 @@ final class PlantRecord {
     }
 }
 
+@Model
+final class DiagnosisModel {
+    @Attribute(.unique) var id: UUID
+    var plantID: UUID
+    var createdAt: Date
+    var payloadJSON: Data
+    @Attribute(.externalStorage) var initialPhotoData: Data?
+    @Attribute(.externalStorage) var controlPhotoData: Data?
+    var isResolved: Bool
+
+    init(from record: DiagnosisRecord) throws {
+        self.id = record.id
+        self.plantID = record.plantID
+        self.createdAt = record.createdAt
+        var copy = record
+        copy.initialPhotoData = nil
+        copy.controlPhotoData = nil
+        self.payloadJSON = try JSONEncoder().encode(copy)
+        self.initialPhotoData = record.initialPhotoData
+        self.controlPhotoData = record.controlPhotoData
+        self.isResolved = record.isResolved
+    }
+
+    func apply(from record: DiagnosisRecord) throws {
+        var copy = record
+        copy.initialPhotoData = nil
+        copy.controlPhotoData = nil
+        self.payloadJSON = try JSONEncoder().encode(copy)
+        self.initialPhotoData = record.initialPhotoData
+        self.controlPhotoData = record.controlPhotoData
+        self.isResolved = record.isResolved
+    }
+
+    func toDomain() throws -> DiagnosisRecord {
+        var record = try JSONDecoder().decode(DiagnosisRecord.self, from: payloadJSON)
+        record.initialPhotoData = initialPhotoData
+        record.controlPhotoData = controlPhotoData
+        record.isResolved = isResolved
+        return record
+    }
+}
+
 /// Repositorio local persistente basado en SwiftData (#21).
 @ModelActor
 public actor SwiftDataGardenRepository: GardenRepository {
     public static func makePersistent() throws -> SwiftDataGardenRepository {
-        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self])
+        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self])
         let configuration = ModelConfiguration("Savia", schema: schema, isStoredInMemoryOnly: false)
         let container = try ModelContainer(for: schema, configurations: [configuration])
         return SwiftDataGardenRepository(modelContainer: container)
     }
 
     public static func makeInMemoryForTesting() throws -> SwiftDataGardenRepository {
-        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self])
+        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: schema, configurations: [configuration])
         return SwiftDataGardenRepository(modelContainer: container)
@@ -183,6 +225,9 @@ public actor SwiftDataGardenRepository: GardenRepository {
         if let plants = try? modelContext.fetch(FetchDescriptor<PlantRecord>()) {
             plants.forEach { modelContext.delete($0) }
         }
+        if let diagnoses = try? modelContext.fetch(FetchDescriptor<DiagnosisModel>()) {
+            diagnoses.forEach { modelContext.delete($0) }
+        }
         try? modelContext.save()
     }
 
@@ -224,8 +269,14 @@ public actor SwiftDataGardenRepository: GardenRepository {
 
         switch strategy {
         case .deletePlants:
+            let deletedIDs = Set(allPlants.filter { $0.roomID == id }.map(\.id))
             for plant in allPlants where plant.roomID == id {
                 modelContext.delete(plant)
+            }
+            if let diagnoses = try? modelContext.fetch(FetchDescriptor<DiagnosisModel>()) {
+                for diag in diagnoses where deletedIDs.contains(diag.plantID) {
+                    modelContext.delete(diag)
+                }
             }
         case .movePlants(let destinationRoomID):
             guard destinationRoomID != id else {
@@ -290,8 +341,37 @@ public actor SwiftDataGardenRepository: GardenRepository {
         if let plants = try? modelContext.fetch(FetchDescriptor<PlantRecord>()),
            let record = plants.first(where: { $0.id == id }) {
             modelContext.delete(record)
-            try? modelContext.save()
         }
+        if let diagnoses = try? modelContext.fetch(FetchDescriptor<DiagnosisModel>()) {
+            for diag in diagnoses where diag.plantID == id {
+                modelContext.delete(diag)
+            }
+        }
+        try? modelContext.save()
+    }
+
+    public func fetchDiagnoses(forPlant plantID: UUID? = nil) -> [DiagnosisRecord] {
+        guard let records = try? modelContext.fetch(FetchDescriptor<DiagnosisModel>()) else { return [] }
+        let filtered = plantID.map { id in records.filter { $0.plantID == id } } ?? records
+        return filtered.compactMap { try? $0.toDomain() }.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    public func saveDiagnosis(_ record: DiagnosisRecord) throws {
+        let plants = try modelContext.fetch(FetchDescriptor<PlantRecord>())
+        guard plants.contains(where: { $0.id == record.plantID }) else {
+            throw PlantValidationError.plantNotFound
+        }
+        modelContext.insert(try DiagnosisModel(from: record))
+        try modelContext.save()
+    }
+
+    public func updateDiagnosis(_ record: DiagnosisRecord) throws {
+        let records = try modelContext.fetch(FetchDescriptor<DiagnosisModel>())
+        guard let existing = records.first(where: { $0.id == record.id }) else {
+            throw DiagnosisValidationError.diagnosisNotFound
+        }
+        try existing.apply(from: record)
+        try modelContext.save()
     }
 
     private static func normalizedKey(_ text: String) -> String {
