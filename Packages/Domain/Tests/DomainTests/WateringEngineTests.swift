@@ -89,4 +89,63 @@ struct WateringEngineTests {
         let expected = calendar.date(from: DateComponents(year: 2026, month: 12, day: 27))!
         #expect(next == expected)
     }
+
+    @Test("Plan de hoy separa pendientes, pospuestas por lluvia y calcula la próxima fecha futura (@REQ-102)")
+    func planForTodayGroupsDuePostponedAndUpcoming() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 20))!
+        let inThreeDays = calendar.date(byAdding: .day, value: 3, to: today)!
+
+        let salon = try Room(name: "Salón", placement: .indoor, lightLevel: .bright)
+        let terraza = try Room(name: "Terraza", placement: .outdoor, lightLevel: .directSun)
+
+        let moni = try Plant(
+            species: try Species(scientificName: "Monstera deliciosa", commonName: "Costilla de Adán"),
+            nickname: "Moni",
+            roomID: salon.id
+        )
+        let romero = try Plant(
+            species: try Species(scientificName: "Salvia rosmarinus", commonName: "Romero"),
+            roomID: terraza.id
+        )
+        let futureCactus = try Plant(
+            species: try Species(scientificName: "Opuntia ficus-indica", commonName: "Cactus"),
+            roomID: salon.id,
+            lastWateredAt: today,
+            nextWateringDate: inThreeDays
+        )
+
+        let rainyWeather = DailyWeatherSummary(
+            temperatureCelsius: 12,
+            expectedRainMillimetersTomorrow: 8.0,
+            evapotranspirationMillimeters: 2.0
+        )
+
+        let plan = WateringEngine.planForToday(
+            plants: [moni, romero, futureCactus],
+            rooms: [salon, terraza],
+            weather: rainyWeather,
+            now: today,
+            calendar: calendar
+        )
+
+        #expect(plan.dueToday.map(\.plantDisplayName) == ["Moni"])
+        #expect(plan.dueToday.first?.roomName == "Salón")
+        #expect(plan.postponedByRain.map(\.plantDisplayName) == ["Romero"])
+        #expect(plan.postponedByRain.first?.postponeReason == "Previsión de lluvia")
+        #expect(plan.nextUpcomingDate == inThreeDays)
+
+        // Si ya se regó Moni y Romero, hoy queda vacío con próxima fecha futura.
+        let allWatered = WateringEngine.planForToday(
+            plants: [futureCactus],
+            rooms: [salon, terraza],
+            weather: mildWeather,
+            now: today,
+            calendar: calendar
+        )
+        #expect(allWatered.dueToday.isEmpty)
+        #expect(allWatered.postponedByRain.isEmpty)
+        #expect(allWatered.nextUpcomingDate == inThreeDays)
+    }
 }

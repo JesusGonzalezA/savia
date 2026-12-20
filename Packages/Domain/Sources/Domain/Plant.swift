@@ -32,13 +32,19 @@ public struct Plant: Identifiable, Sendable, Equatable, Codable {
     public var nickname: String?
     public var roomID: UUID
     public var photoData: Data?
+    public var lastWateredAt: Date?
+    public var nextWateringDate: Date?
+    public var customWateringIntervalDays: Int?
 
     public init(
         id: UUID = UUID(),
         species: Species,
         nickname: String? = nil,
         roomID: UUID,
-        photoData: Data? = nil
+        photoData: Data? = nil,
+        lastWateredAt: Date? = nil,
+        nextWateringDate: Date? = nil,
+        customWateringIntervalDays: Int? = nil
     ) throws {
         let cleanedNickname = nickname?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let cleanedNickname, !cleanedNickname.isEmpty {
@@ -53,6 +59,9 @@ public struct Plant: Identifiable, Sendable, Equatable, Codable {
         self.species = species
         self.roomID = roomID
         self.photoData = photoData
+        self.lastWateredAt = lastWateredAt
+        self.nextWateringDate = nextWateringDate
+        self.customWateringIntervalDays = customWateringIntervalDays
     }
 
     public var baseDisplayName: String {

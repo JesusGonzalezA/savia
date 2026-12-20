@@ -20,6 +20,30 @@ public protocol WeatherProvider: Sendable {
     func forecast(for location: ApproximateLocation) async throws -> DailyWeatherSummary
 }
 
+public struct DailyReminderSettings: Sendable, Equatable, Codable {
+    public var isEnabled: Bool
+    public var hour: Int
+    public var minute: Int
+
+    public init(isEnabled: Bool = false, hour: Int = 9, minute: Int = 0) {
+        self.isEnabled = isEnabled
+        self.hour = min(max(hour, 0), 23)
+        self.minute = min(max(minute, 0), 59)
+    }
+}
+
+public enum NotificationAuthorizationStatus: Sendable, Equatable {
+    case authorized
+    case denied
+    case notDetermined
+}
+
+public protocol NotificationScheduler: Sendable {
+    func loadSettings() async -> DailyReminderSettings
+    func updateSettings(_ settings: DailyReminderSettings, pendingTodayCount: Int) async -> NotificationAuthorizationStatus
+    func syncPendingCount(_ count: Int) async
+}
+
 public struct LocationSearchResult: Identifiable, Sendable, Equatable {
     public let id: UUID
     public let displayTitle: String
