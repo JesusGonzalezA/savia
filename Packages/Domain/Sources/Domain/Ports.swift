@@ -20,6 +20,37 @@ public protocol WeatherProvider: Sendable {
     func forecast(for location: ApproximateLocation) async throws -> DailyWeatherSummary
 }
 
+public struct LocationSearchResult: Identifiable, Sendable, Equatable {
+    public let id: UUID
+    public let displayTitle: String
+    public let zoneLabel: String
+    public let latitude: Double
+    public let longitude: Double
+
+    public init(
+        id: UUID = UUID(),
+        displayTitle: String,
+        zoneLabel: String,
+        latitude: Double,
+        longitude: Double
+    ) {
+        self.id = id
+        self.displayTitle = displayTitle
+        self.zoneLabel = zoneLabel
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+}
+
+public enum LocationSearchError: Error, Sendable, Equatable {
+    case notFound
+    case offline
+}
+
+public protocol LocationGeocoder: Sendable {
+    func search(query: String) async throws -> [LocationSearchResult]
+}
+
 public enum RoomDeletionStrategy: Sendable, Equatable {
     case deletePlants
     case movePlants(toRoom: UUID)
@@ -33,6 +64,7 @@ public protocol GardenRepository: Sendable {
 
     func fetchRooms() async -> [Room]
     func addRoom(_ room: Room) async throws
+    func updateRoom(_ room: Room) async throws
     func deleteRoom(id: UUID, strategy: RoomDeletionStrategy) async throws
 
     func fetchPlants(inRoom roomID: UUID?) async -> [Plant]
@@ -85,6 +117,17 @@ public actor InMemoryGardenRepository: GardenRepository {
             throw RoomValidationError.duplicateName(existing: existing.name)
         }
         rooms.append(room)
+    }
+
+    public func updateRoom(_ room: Room) throws {
+        guard let index = rooms.firstIndex(where: { $0.id == room.id }) else {
+            throw PlantValidationError.roomNotFound
+        }
+        let targetKey = Self.normalizedKey(room.name)
+        if let existing = rooms.first(where: { $0.id != room.id && Self.normalizedKey($0.name) == targetKey }) {
+            throw RoomValidationError.duplicateName(existing: existing.name)
+        }
+        rooms[index] = room
     }
 
     public func deleteRoom(id: UUID, strategy: RoomDeletionStrategy = .deletePlants) throws {

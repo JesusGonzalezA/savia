@@ -1,15 +1,49 @@
 import Foundation
 
-public enum RoomPlacement: String, Sendable, Equatable, Codable {
+public enum RoomPlacement: String, Sendable, Equatable, Codable, CaseIterable {
     case indoor
     case outdoor
+
+    public var displayName: String {
+        switch self {
+        case .indoor: "Interior"
+        case .outdoor: "Exterior"
+        }
+    }
 }
 
-public enum LightLevel: String, Sendable, Equatable, Codable {
+public enum LightLevel: String, Sendable, Equatable, Codable, CaseIterable {
     case low
     case medium
     case bright
     case directSun
+
+    public var displayName: String {
+        switch self {
+        case .low: "Poca luz"
+        case .medium: "Luz media"
+        case .bright: "Mucha luz"
+        case .directSun: "Sol directo"
+        }
+    }
+
+    public var shortName: String {
+        switch self {
+        case .low: "Poca"
+        case .medium: "Media"
+        case .bright: "Mucha"
+        case .directSun: "Sol directo"
+        }
+    }
+
+    public var helpExplanation: String {
+        switch self {
+        case .low: "Lejos de la ventana, se necesita luz para leer"
+        case .medium: "Claridad todo el día, pero el sol no llega directo"
+        case .bright: "Junto a una ventana muy luminosa"
+        case .directSun: "El sol da de lleno varias horas al día"
+        }
+    }
 }
 
 public enum Orientation: String, Sendable, Equatable, Codable, CaseIterable {
@@ -57,7 +91,7 @@ public enum Orientation: String, Sendable, Equatable, Codable, CaseIterable {
     }
 }
 
-public enum PerceivedHumidity: String, Sendable, Equatable, Codable {
+public enum PerceivedHumidity: String, Sendable, Equatable, Codable, CaseIterable {
     case dry
     case normal
     case humid
@@ -153,6 +187,10 @@ public struct Room: Identifiable, Sendable, Equatable, Codable {
         self.hasHeating = placement == .outdoor ? false : hasHeating
         self.hasOpenableWindow = placement == .outdoor ? false : hasOpenableWindow
         self.perceivedHumidity = perceivedHumidity
+    }
+
+    public var summaryText: String {
+        "\(placement.displayName) · \(orientation.displayName) · \(lightLevel.displayName)"
     }
 
     public mutating func setPlacement(_ newPlacement: RoomPlacement) {

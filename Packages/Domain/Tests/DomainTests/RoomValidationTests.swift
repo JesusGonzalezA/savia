@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Domain
 
@@ -118,5 +119,56 @@ struct RoomValidationTests {
             perceivedHumidity: humidity
         )
         #expect(bath.perceivedHumidity.displayName == expected)
+    }
+
+    @Test("Resumen legible y explicación de niveles de luz (@REQ-020)")
+    func summaryTextAndLightHelp() throws {
+        let salon = try Room(
+            name: "Salón",
+            placement: .indoor,
+            lightLevel: .bright,
+            orientation: .south
+        )
+        #expect(salon.summaryText == "Interior · Sur · Mucha luz")
+        #expect(LightLevel.low.helpExplanation == "Lejos de la ventana, se necesita luz para leer")
+        #expect(LightLevel.medium.helpExplanation == "Claridad todo el día, pero el sol no llega directo")
+        #expect(LightLevel.bright.helpExplanation == "Junto a una ventana muy luminosa")
+        #expect(LightLevel.directSun.helpExplanation == "El sol da de lleno varias horas al día")
+    }
+
+    @Test("Editar estancia actualiza datos manteniendo sus plantas y rechaza nombres duplicados (@REQ-022)")
+    func updateRoomKeepsPlantsAndChecksDuplicates() async throws {
+        let repo = try await setupRepoWithSalon()
+        let terraza = try Room(name: "Terraza", placement: .outdoor, lightLevel: .directSun, orientation: .southwest)
+        try await repo.addRoom(terraza)
+
+        let rooms = await repo.fetchRooms()
+        let originalSalon = try #require(rooms.first { $0.name == "Salón" })
+        let monstera = try Plant(species: try Species(scientificName: "Monstera deliciosa"), roomID: originalSalon.id)
+        try await repo.addPlant(monstera)
+
+        var renamed = originalSalon
+        renamed.name = "Salón comedor"
+        renamed.lightLevel = .medium
+        try await repo.updateRoom(renamed)
+
+        let updatedRooms = await repo.fetchRooms()
+        let storedSalon = try #require(updatedRooms.first { $0.id == originalSalon.id })
+        #expect(storedSalon.name == "Salón comedor")
+        #expect(storedSalon.summaryText == "Interior · Sur · Luz media")
+        #expect((await repo.fetchPlants(inRoom: storedSalon.id)).count == 1)
+
+        // Permite guardar con su propio nombre (sin colisionar consigo misma).
+        var sameName = storedSalon
+        sameName.lightLevel = .low
+        try await repo.updateRoom(sameName)
+        #expect((await repo.fetchRooms().first { $0.id == originalSalon.id })?.lightLevel == .low)
+
+        // Rechaza renombrar con el nombre de otra estancia.
+        var colliding = storedSalon
+        colliding.name = "terraza"
+        await #expect(throws: RoomValidationError.duplicateName(existing: "Terraza")) {
+            try await repo.updateRoom(colliding)
+        }
     }
 }
