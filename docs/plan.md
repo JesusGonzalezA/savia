@@ -3,11 +3,13 @@
 ## ✅ Decisiones tomadas (20/12/2026)
 | Tema | Decisión |
 |---|---|
-| Nombre | **Savia**, repo privado `JesusGonzalezA/savia` |
+| Nombre | **Savia**, repo **público** `JesusGonzalezA/savia` (los minutos de CI en macOS pasan a ser gratis en runners estándar, así que podemos ser menos tacaños; hay que vigilar los secretos y elegir licencia) |
 | Distribución | Gratis por ahora (instalar desde Xcode y reinstalar cada 7 días). TestFlight queda pendiente de decidir |
 | IA | Ya tienes API keys de **Pl@ntNet** y **Gemini**. Se guardan en el Llavero, **nunca en el repo** |
 | Diseño | **Prototipo HTML navegable** |
 | Persistencia | Memoria → SwiftData local después de M3 → CloudKit en M7 |
+| API keys | Mac: Llavero de macOS. iPhone: pantalla de Ajustes de la app → Llavero de iOS. CI: GitHub Secrets (no se exponen a PRs de forks) |
+| Entorno | Hace falta actualizar a macOS Tahoe 26.6 o superior, liberar unos 40 GB e instalar Xcode 27.x |
 
 > [!IMPORTANT]
 > **Bloqueante:** en este Mac solo están las *Command Line Tools*, no **Xcode** completo. Para compilar, probar e instalar una app iOS hace falta instalar Xcode desde la App Store y ejecutar `sudo xcode-select -s /Applications/Xcode.app`.
