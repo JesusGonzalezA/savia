@@ -101,3 +101,22 @@ public struct FakeLocationGeocoder: LocationGeocoder {
         return matches
     }
 }
+
+/// Proveedor de clima falso determinista para desarrollo y tests E2E.
+public struct FakeWeatherProvider: WeatherProvider {
+    public let summary: DailyWeatherSummary
+
+    public init(
+        summary: DailyWeatherSummary = DailyWeatherSummary(
+            temperatureCelsius: 14,
+            expectedRainMillimetersTomorrow: 0,
+            evapotranspirationMillimeters: 2.5
+        )
+    ) {
+        self.summary = summary
+    }
+
+    public func forecast(for location: ApproximateLocation) async throws -> DailyWeatherSummary {
+        summary
+    }
+}

@@ -174,6 +174,38 @@ struct AdaptersTests {
         #expect(!sentBody.contains("Madrid"))
         #expect(!sentBody.contains("Monsti"))
     }
+
+    @Test("Notificaciones locales programan un solo aviso con pendientes y cancelan con 0 (@REQ-103)")
+    func notificationSchedulerLifecycle() async {
+        let scheduler = InMemoryNotificationScheduler()
+        let status = await scheduler.updateSettings(
+            DailyReminderSettings(isEnabled: true, hour: 9, minute: 0),
+            pendingTodayCount: 3
+        )
+        #expect(status == .authorized)
+        #expect(await scheduler.scheduledCount == 1)
+        #expect(await scheduler.scheduledBody == "Tienes 3 plantas por regar hoy")
+
+        await scheduler.syncPendingCount(0)
+        #expect(await scheduler.scheduledCount == 0)
+
+        await scheduler.syncPendingCount(1)
+        #expect(await scheduler.scheduledBody == "Tienes 1 planta por regar hoy")
+
+        _ = await scheduler.updateSettings(
+            DailyReminderSettings(isEnabled: false, hour: 9, minute: 0),
+            pendingTodayCount: 2
+        )
+        #expect(await scheduler.scheduledCount == 0)
+
+        let deniedScheduler = InMemoryNotificationScheduler(simulatedDenied: true)
+        let deniedStatus = await deniedScheduler.updateSettings(
+            DailyReminderSettings(isEnabled: true, hour: 9, minute: 0),
+            pendingTodayCount: 2
+        )
+        #expect(deniedStatus == .denied)
+        #expect(await deniedScheduler.scheduledCount == 0)
+    }
 }
 
 private actor StubHTTPClient: HTTPClient {

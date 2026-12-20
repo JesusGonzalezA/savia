@@ -1,0 +1,302 @@
+#if canImport(SwiftData)
+import Domain
+import Foundation
+import SwiftData
+
+@Model
+final class HouseRecord {
+    @Attribute(.unique) var id: UUID
+    var name: String
+    var latitude: Double
+    var longitude: Double
+    var zoneLabel: String
+
+    init(from house: House) {
+        self.id = house.id
+        self.name = house.name
+        self.latitude = house.location.latitude
+        self.longitude = house.location.longitude
+        self.zoneLabel = house.location.zoneLabel
+    }
+
+    func toDomain() throws -> House {
+        let location = try ApproximateLocation(
+            exactLatitude: latitude,
+            exactLongitude: longitude,
+            zoneLabel: zoneLabel
+        )
+        return try House(id: id, name: name, location: location)
+    }
+}
+
+@Model
+final class RoomRecord {
+    @Attribute(.unique) var id: UUID
+    var name: String
+    var placementRaw: String
+    var lightLevelRaw: String
+    var orientationRaw: String
+    var hasAirConditioning: Bool
+    var hasHeating: Bool
+    var hasOpenableWindow: Bool
+    var perceivedHumidityRaw: String
+
+    init(from room: Room) {
+        self.id = room.id
+        self.name = room.name
+        self.placementRaw = room.placement.rawValue
+        self.lightLevelRaw = room.lightLevel.rawValue
+        self.orientationRaw = room.orientation.rawValue
+        self.hasAirConditioning = room.hasAirConditioning
+        self.hasHeating = room.hasHeating
+        self.hasOpenableWindow = room.hasOpenableWindow
+        self.perceivedHumidityRaw = room.perceivedHumidity.rawValue
+    }
+
+    func apply(from room: Room) {
+        self.name = room.name
+        self.placementRaw = room.placement.rawValue
+        self.lightLevelRaw = room.lightLevel.rawValue
+        self.orientationRaw = room.orientation.rawValue
+        self.hasAirConditioning = room.hasAirConditioning
+        self.hasHeating = room.hasHeating
+        self.hasOpenableWindow = room.hasOpenableWindow
+        self.perceivedHumidityRaw = room.perceivedHumidity.rawValue
+    }
+
+    func toDomain() throws -> Room {
+        try Room(
+            id: id,
+            name: name,
+            placement: RoomPlacement(rawValue: placementRaw) ?? .indoor,
+            lightLevel: LightLevel(rawValue: lightLevelRaw) ?? .medium,
+            orientation: Orientation(rawValue: orientationRaw) ?? .unknown,
+            hasAirConditioning: hasAirConditioning,
+            hasHeating: hasHeating,
+            hasOpenableWindow: hasOpenableWindow,
+            perceivedHumidity: PerceivedHumidity(rawValue: perceivedHumidityRaw) ?? .unspecified
+        )
+    }
+}
+
+@Model
+final class PlantRecord {
+    @Attribute(.unique) var id: UUID
+    var scientificName: String
+    var commonName: String?
+    var nickname: String?
+    var roomID: UUID
+    @Attribute(.externalStorage) var photoData: Data?
+    var lastWateredAt: Date?
+    var nextWateringDate: Date?
+    var customWateringIntervalDays: Int?
+
+    init(from plant: Plant) {
+        self.id = plant.id
+        self.scientificName = plant.species.scientificName
+        self.commonName = plant.species.commonName
+        self.nickname = plant.nickname
+        self.roomID = plant.roomID
+        self.photoData = plant.photoData
+        self.lastWateredAt = plant.lastWateredAt
+        self.nextWateringDate = plant.nextWateringDate
+        self.customWateringIntervalDays = plant.customWateringIntervalDays
+    }
+
+    func apply(from plant: Plant) {
+        self.scientificName = plant.species.scientificName
+        self.commonName = plant.species.commonName
+        self.nickname = plant.nickname
+        self.roomID = plant.roomID
+        self.photoData = plant.photoData
+        self.lastWateredAt = plant.lastWateredAt
+        self.nextWateringDate = plant.nextWateringDate
+        self.customWateringIntervalDays = plant.customWateringIntervalDays
+    }
+
+    func toDomain() throws -> Plant {
+        let species = try Species(scientificName: scientificName, commonName: commonName)
+        return try Plant(
+            id: id,
+            species: species,
+            nickname: nickname,
+            roomID: roomID,
+            photoData: photoData,
+            lastWateredAt: lastWateredAt,
+            nextWateringDate: nextWateringDate,
+            customWateringIntervalDays: customWateringIntervalDays
+        )
+    }
+}
+
+/// Repositorio local persistente basado en SwiftData (#21).
+@ModelActor
+public actor SwiftDataGardenRepository: GardenRepository {
+    public static func makePersistent() throws -> SwiftDataGardenRepository {
+        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self])
+        let configuration = ModelConfiguration("Savia", schema: schema, isStoredInMemoryOnly: false)
+        let container = try ModelContainer(for: schema, configurations: [configuration])
+        return SwiftDataGardenRepository(modelContainer: container)
+    }
+
+    public static func makeInMemoryForTesting() throws -> SwiftDataGardenRepository {
+        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self])
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: schema, configurations: [configuration])
+        return SwiftDataGardenRepository(modelContainer: container)
+    }
+
+    public func fetchHouse() -> House? {
+        let descriptor = FetchDescriptor<HouseRecord>()
+        guard let record = try? modelContext.fetch(descriptor).first else { return nil }
+        return try? record.toDomain()
+    }
+
+    public func createHouse(_ house: House) throws {
+        let existing = try modelContext.fetch(FetchDescriptor<HouseRecord>())
+        guard existing.isEmpty else {
+            throw HouseValidationError.houseAlreadyExists
+        }
+        modelContext.insert(HouseRecord(from: house))
+        try modelContext.save()
+    }
+
+    public func updateHouse(_ house: House) throws {
+        let existing = try modelContext.fetch(FetchDescriptor<HouseRecord>())
+        guard let record = existing.first else {
+            throw RoomValidationError.houseNotFound
+        }
+        record.name = house.name
+        record.latitude = house.location.latitude
+        record.longitude = house.location.longitude
+        record.zoneLabel = house.location.zoneLabel
+        try modelContext.save()
+    }
+
+    public func deleteHouse() {
+        if let houses = try? modelContext.fetch(FetchDescriptor<HouseRecord>()) {
+            houses.forEach { modelContext.delete($0) }
+        }
+        if let rooms = try? modelContext.fetch(FetchDescriptor<RoomRecord>()) {
+            rooms.forEach { modelContext.delete($0) }
+        }
+        if let plants = try? modelContext.fetch(FetchDescriptor<PlantRecord>()) {
+            plants.forEach { modelContext.delete($0) }
+        }
+        try? modelContext.save()
+    }
+
+    public func fetchRooms() -> [Room] {
+        guard let records = try? modelContext.fetch(FetchDescriptor<RoomRecord>()) else { return [] }
+        return records.compactMap { try? $0.toDomain() }
+    }
+
+    public func addRoom(_ room: Room) throws {
+        let houses = try modelContext.fetch(FetchDescriptor<HouseRecord>())
+        guard !houses.isEmpty else {
+            throw RoomValidationError.houseNotFound
+        }
+        let targetKey = Self.normalizedKey(room.name)
+        let existingRooms = try modelContext.fetch(FetchDescriptor<RoomRecord>())
+        if let existing = existingRooms.first(where: { Self.normalizedKey($0.name) == targetKey }) {
+            throw RoomValidationError.duplicateName(existing: existing.name)
+        }
+        modelContext.insert(RoomRecord(from: room))
+        try modelContext.save()
+    }
+
+    public func updateRoom(_ room: Room) throws {
+        let existingRooms = try modelContext.fetch(FetchDescriptor<RoomRecord>())
+        guard let record = existingRooms.first(where: { $0.id == room.id }) else {
+            throw PlantValidationError.roomNotFound
+        }
+        let targetKey = Self.normalizedKey(room.name)
+        if let collision = existingRooms.first(where: { $0.id != room.id && Self.normalizedKey($0.name) == targetKey }) {
+            throw RoomValidationError.duplicateName(existing: collision.name)
+        }
+        record.apply(from: room)
+        try modelContext.save()
+    }
+
+    public func deleteRoom(id: UUID, strategy: RoomDeletionStrategy = .deletePlants) throws {
+        let allRooms = try modelContext.fetch(FetchDescriptor<RoomRecord>())
+        let allPlants = try modelContext.fetch(FetchDescriptor<PlantRecord>())
+
+        switch strategy {
+        case .deletePlants:
+            for plant in allPlants where plant.roomID == id {
+                modelContext.delete(plant)
+            }
+        case .movePlants(let destinationRoomID):
+            guard destinationRoomID != id else {
+                throw PlantValidationError.cannotMoveToSameRoom
+            }
+            guard allRooms.contains(where: { $0.id == destinationRoomID }) else {
+                throw PlantValidationError.roomNotFound
+            }
+            for plant in allPlants where plant.roomID == id {
+                plant.roomID = destinationRoomID
+            }
+        }
+
+        if let target = allRooms.first(where: { $0.id == id }) {
+            modelContext.delete(target)
+        }
+        try modelContext.save()
+    }
+
+    public func fetchPlants(inRoom roomID: UUID? = nil) -> [Plant] {
+        guard let records = try? modelContext.fetch(FetchDescriptor<PlantRecord>()) else { return [] }
+        let filtered = roomID.map { id in records.filter { $0.roomID == id } } ?? records
+        return filtered.compactMap { try? $0.toDomain() }
+    }
+
+    public func addPlant(_ plant: Plant) throws {
+        let rooms = try modelContext.fetch(FetchDescriptor<RoomRecord>())
+        guard rooms.contains(where: { $0.id == plant.roomID }) else {
+            throw PlantValidationError.roomNotFound
+        }
+        modelContext.insert(PlantRecord(from: plant))
+        try modelContext.save()
+    }
+
+    public func updatePlant(_ plant: Plant) throws {
+        let plants = try modelContext.fetch(FetchDescriptor<PlantRecord>())
+        guard let record = plants.first(where: { $0.id == plant.id }) else {
+            throw PlantValidationError.plantNotFound
+        }
+        let rooms = try modelContext.fetch(FetchDescriptor<RoomRecord>())
+        guard rooms.contains(where: { $0.id == plant.roomID }) else {
+            throw PlantValidationError.roomNotFound
+        }
+        record.apply(from: plant)
+        try modelContext.save()
+    }
+
+    public func movePlant(id: UUID, toRoom destinationRoomID: UUID) throws {
+        let plants = try modelContext.fetch(FetchDescriptor<PlantRecord>())
+        guard let record = plants.first(where: { $0.id == id }) else {
+            throw PlantValidationError.plantNotFound
+        }
+        let rooms = try modelContext.fetch(FetchDescriptor<RoomRecord>())
+        guard rooms.contains(where: { $0.id == destinationRoomID }) else {
+            throw PlantValidationError.roomNotFound
+        }
+        record.roomID = destinationRoomID
+        try modelContext.save()
+    }
+
+    public func deletePlant(id: UUID) {
+        if let plants = try? modelContext.fetch(FetchDescriptor<PlantRecord>()),
+           let record = plants.first(where: { $0.id == id }) {
+            modelContext.delete(record)
+            try? modelContext.save()
+        }
+    }
+
+    private static func normalizedKey(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+    }
+}
+#endif
