@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detectar áreas afectadas
+    runs-on: ubuntu-latest
+    outputs:
+      domain: ${{ steps.filter.outputs.domain }}
+      requisitos: ${{ steps.filter.outputs.requisitos }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            domain:
+              - 'Packages/Domain/**'
+              - '.github/workflows/ci.yml'
+            requisitos:
+              - 'docs/requisitos/**'
+              - 'scripts/check_bdd_traceability.py'
+
+  bdd-traceability:
+    name: Trazabilidad BDD
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.requisitos == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar archivos .feature e issues
+        run: python3 scripts/check_bdd_traceability.py
+
+  domain-tests:
+    name: Tests de Domain (Swift puro en Linux)
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.domain == 'true'
+    runs-on: ubuntu-latest
+    container:
+      image: swift:6.1-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ejecutar swift test en Packages/Domain
+        working-directory: Packages/Domain
+        run: swift test --parallel
+
+  secrets-scan:
+    name: Escaneo de secretos (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
