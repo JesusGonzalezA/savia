@@ -1,0 +1,13 @@
+.DS_Store
+# Xcode
+DerivedData/
+build/
+*.xcuserstate
+xcuserdata/
+.swiftpm/
+.build/
+# Secretos: nunca subir API keys
+*.xcconfig.local
+Secrets*.xcconfig
+.env
+.env.*
