@@ -3,6 +3,10 @@ import PackageDescription
 
 let package = Package(
     name: "Adapters",
+    platforms: [
+        .iOS(.v18),
+        .macOS(.v15),
+    ],
     products: [
         .library(
             name: "Adapters",
