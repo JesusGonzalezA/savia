@@ -16,7 +16,7 @@
 | **M4 · Riego inteligente** | Motor de riego (especie × estancia × Open-Meteo/ET₀) + avisos locales + "ya regué" | Escenarios M4 en verde, notificaciones probadas en iPhone |
 | **M5 · Salud y plagas** | Diagnóstico por foto con Gemini + pasos + ajuste automático del riego | Escenarios M5 en verde |
 | **M6 · Consejos de ambiente** | Avisos de ventilación, heladas, olas de calor y mover dentro/fuera o sol/sombra | Escenarios M6 en verde |
-| **M7 · Nube y preparación legal** | CloudKit privado, exportar/borrar datos, PrivacyInfo, política de privacidad y revisión licencias | Checklist de producción completo |
+| **M7 · Nube y preparación legal** | Backend `.NET + PostgreSQL + S3` (proveedor por definir), exportar/borrar datos, PrivacyInfo, política de privacidad y revisión licencias | Checklist de producción completo |
 | **Futuro (épicas)** | Sensores de humedad, Home Assistant, modo vacaciones y riego automático | Solo épicas de referencia |
 
 ---
@@ -75,7 +75,7 @@
 28. **Recomendaciones de ventilación, heladas, olas de calor y reubicación (interior/exterior, sol/sombra)** (`feature`, `ambiente`)
 
 ### M7 · Nube y preparación legal
-29. **Sincronización privada con CloudKit + exportar y borrar todos mis datos** (`infra`, `privacidad`)
+29. **Sincronización con backend `.NET + PostgreSQL + S3` (proveedor por definir) + exportar y borrar todos mis datos** (`infra`, `privacidad`)
 30. **Manifiesto de privacidad (`PrivacyInfo.xcprivacy`), política de privacidad RGPD y revisión de licencias comerciales** (`legal`, `privacidad`)
 
 ### Futuro (épicas)

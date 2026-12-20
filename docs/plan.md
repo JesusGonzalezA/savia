@@ -7,7 +7,7 @@
 | Distribución | Gratis por ahora (instalar desde Xcode y reinstalar cada 7 días). TestFlight queda pendiente de decidir |
 | IA | Ya tienes API keys de **Pl@ntNet** y **Gemini**. Se guardan en el Llavero, **nunca en el repo** |
 | Diseño | **Prototipo HTML navegable** |
-| Persistencia | Memoria → SwiftData local después de M3 → CloudKit en M7 |
+| Persistencia | Memoria → SwiftData local después de M3 → Backend `.NET + PostgreSQL + S3` en M7 (proveedor por definir, ver ADR-004) |
 | API keys | Mac: Llavero de macOS. iPhone: pantalla de Ajustes de la app → Llavero de iOS. CI: GitHub Secrets (no se exponen a PRs de forks) |
 | Entorno | Hace falta actualizar a macOS Tahoe 26.6 o superior, liberar unos 40 GB e instalar Xcode 27.x |
 
@@ -41,7 +41,7 @@ Mi recomendación es **Savia**. Antes de cerrarlo, comprobar que no choca con na
 |---|---|---|
 | UI | **SwiftUI** + Swift 6 (concurrencia estricta), `@Observable`, iOS 26+ | Nativo, moderno y con poco código |
 | Arquitectura | **Puertos y adaptadores** sencillos: un paquete `Domain` en Swift puro (reglas de riego, modelos) + `Features` (pantallas) + `Adapters` (clima, IA, persistencia) | La lógica de negocio se prueba sin simulador y **en Linux** (CI barata) |
-| Datos | En memoria detrás de un protocolo `Repository`, después **SwiftData**, y más adelante **CloudKit** como nube | CloudKit es privado, gratis y cifrado: encaja con la sensibilidad de la ubicación |
+| Datos | En memoria detrás de un protocolo `Repository`, después **SwiftData** local, y en M7+ backend propio **`.NET + PostgreSQL + S3`** (proveedor por definir, ver ADR-004) | Permite abrir a web/Android e integrar Home Assistant sin lock-in de Apple |
 | Clima | **Open-Meteo**: gratis, sin API key, previsión horaria y **evapotranspiración (ET₀)** | La ET₀ es justo el dato científico para calcular cuánta agua pierde una planta |
 | Notificaciones | Notificaciones locales (`UserNotifications`) | Sin servidor |
 | Ubicación | CoreLocation con permiso *"mientras se usa"*. **Coordenadas redondeadas a unos 1 km** antes de mandarlas fuera | Privacidad por diseño |
@@ -163,7 +163,7 @@ flowchart LR
 | **M4 Riego** | Motor de riego (especie × estancia × clima/ET₀ × estación) + avisos de cuánto y cuándo + "ya regué" | REQ "Aviso de riego", REQ "Posponer por lluvia" |
 | **M5 Salud** | Foto, diagnóstico (enfermedad o plaga), tratamiento y ajuste del riego | REQ "Diagnosticar hojas amarillas" |
 | **M6 Ambiente** | Ventilar, mover dentro/fuera, sol/sombra según la previsión (heladas, olas de calor) | REQ "Aviso de helada para plantas de exterior" |
-| **M7 Persistencia** | SwiftData y luego CloudKit, exportar y borrar datos | — |
+| **M7 Persistencia y backend** | Backend propio (`.NET + PostgreSQL + S3`, proveedor por definir), exportar y borrar datos | — |
 | **Futuro** | Sensores de humedad, Home Assistant, modo vacaciones, riego automático | Solo como épicas |
 
 > [!TIP]

@@ -1,11 +1,11 @@
-# ADR 004: Estrategia de backend (local primero → BFF stateless opcional)
+# ADR 004: Estrategia de backend (local primero → .NET + PostgreSQL + S3 en M7+)
 
-- **Estado:** Aceptada
+- **Estado:** Aceptada (actualizada 2026-12-20 con decisión de Camino B)
 - **Fecha:** 2026-12-20
 
 ## Contexto
 
-Savia empezó como app iOS personal a coste cero (ver [ADR 002](002-ia-y-privacidad.md) y [ADR 003](003-licencias-y-escalado.md)). Al avanzar hacia M4 (riego inteligente), M5 (doctor paso a paso) e integraciones futuras (sensores, Home Assistant, posible apertura a más usuarios), surge la pregunta de si necesitamos un backend propio y cómo diseñarlo para no sobreingenierizar hoy ni encerrarnos mañana.
+Savia funciona hoy como app iOS personal a coste cero (ver [ADR 002](002-ia-y-privacidad.md) y [ADR 003](003-licencias-y-escalado.md)). El desarrollador proviene de entorno web (**dotnet** y **Node**) y prefiere evitar depender en exclusiva de CloudKit para mantener la puerta abierta a web, Android e integraciones reales con **Home Assistant** y sensores.
 
 ## Decisión
 
@@ -13,26 +13,24 @@ Savia empezó como app iOS personal a coste cero (ver [ADR 002](002-ia-y-privaci
 - **Datos personales** (casa, estancias, plantas, fotos, riegos): **SwiftData local** en el iPhone (`#21`).
 - **Clima y ET₀:** llamada directa a **Open-Meteo** con coordenadas redondeadas a ~1 km.
 - **IA (Pl@ntNet y Gemini):** llamada directa desde los adaptadores con las API keys del usuario guardadas en el **Llavero de iOS**.
-- **Coste y mantenimiento:** 0 €, sin servidores que operar, privacidad máxima.
+- **Coste y mantenimiento:** 0 €, sin servidores que operar todavía.
 
-### 2. Cuándo sí hará falta un backend (M7+ / apertura pública)
-Un backend propio solo se justifica cuando ocurra **al menos uno** de estos hitos:
-1. **Abrir Savia a más usuarios:** evitar que cada persona tenga que crear sus propias API keys de Pl@ntNet/Gemini y proteger nuestras claves con **App Attest** + *rate limiting*.
-2. **Compartir caché de fichas de cuidados:** guardar la ficha generada por Gemini por especie (`scientificName`) para no pagar dos veces por la misma consulta.
-3. **Integraciones externas con push:** recibir webhooks de **Home Assistant** o sensores remotos y enviar notificaciones **APNs**.
+### 2. Futuro (M7+): **Camino B — Backend completo propio (`.NET + PostgreSQL + S3`)**
+Sustituye a CloudKit como nube objetivo. Vivirá en el mismo monorepo (`Backend/`) alineado con el contrato [docs/api/openapi.yaml](../api/openapi.yaml):
 
-### 3. Diseño objetivo del futuro backend: **BFF / Proxy stateless sin PII**
-Cuando llegue el momento, el backend será un servicio ligero (p. ej. **Cloudflare Workers** o contenedor serverless) que:
-- **Nunca guarda PII del usuario** (ni ubicación, ni dirección, ni casa, ni estancias, ni fotos): actúa como proxy validado con `App Attest` (y opcionalmente *Sign in with Apple*).
-- **Mantiene únicamente caché compartida por especie** (KV / Postgres) para `CareGuide`.
-- **No modifica `Domain` ni `Features`:** gracias a [ADR 001](001-arquitectura-puertos-adaptadores.md), bastará añadir adaptadores HTTP en `Packages/Adapters` que implementen los mismos protocolos (`PlantIdentifier`, `CareGuideProvider`, `PlantDoctor`) siguiendo el contrato borrador de [docs/api/openapi.yaml](../api/openapi.yaml).
-- **Sincronización personal del usuario:** delegada a **CloudKit privado** (cifrado en el iCloud de cada usuario), evitando construir cuentas propias o bases de datos multi-tenant con fotos/ubicaciones.
+- **API / Runtime:** **.NET (Minimal API)** en contenedor.
+- **Base de datos:** **PostgreSQL** (casa, estancias, plantas, historial de riegos/diagnósticos y caché compartida de `CareGuide` por especie).
+- **Almacenamiento de fotos:** API compatible con **S3** (proveedor por definir más adelante).
+- **Autenticación y seguridad:** *Sign in with Apple* + JWT, `rate limiting`, API keys de Pl@ntNet y Gemini únicamente en secretos del servidor.
+- **Privacidad y RGPD:** seguir aplicando minimización (coordenadas redondeadas ~1 km, fotos sin EXIF/GPS antes de subirlas o enviarlas a IA, exportación y borrado completo de cuenta/datos).
+- **Multiplataforma e integraciones:** habilita web/Android y webhooks/API real para **Home Assistant** y sensores remotos.
+- **Impacto en iOS:** gracias a los puertos y adaptadores ([ADR 001](001-arquitectura-puertos-adaptadores.md)), `Domain` y `Features` no cambian; bastará implementar nuevos adaptadores HTTP en `Packages/Adapters`.
 
 ## Consecuencias
 
 - **Positivas:**
-  - Velocidad máxima de desarrollo hoy sin costes de infraestructura ni carga de RGPD por almacenar datos domésticos en servidores propios.
-  - Contrato OpenAPI listo para implementar el proxy en cualquier momento sin reescribir la app.
+  - Stack que el desarrollador domina al 100 % (.NET + PostgreSQL + S3).
+  - Cero lock-in con el ecosistema Apple (sin dependencia de CloudKit).
+  - Preparado para Home Assistant, sensores, web/Android y caché global de especies.
 - **Negativas / Costes:**
-  - En la v1 personal, cada usuario introduce sus propias claves en Ajustes y la caché de fichas es local por dispositivo.
-  - Cuando se active el backend habrá que configurar `App Attest`, observabilidad, cuotas por usuario y planes comerciales de Pl@ntNet/Gemini (ADR 003).
+  - Cuando se active en M7+ habrá que mantener auth, migraciones de BD, backups y obligaciones RGPD (borrado/exportación real de datos en servidor).
