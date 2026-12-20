@@ -6,6 +6,16 @@ import FoundationNetworking
 
 public protocol HTTPClient: Sendable {
     func data(from url: URL) async throws -> (Data, Int)
+    func send(_ request: URLRequest) async throws -> (Data, Int)
+}
+
+public extension HTTPClient {
+    func send(_ request: URLRequest) async throws -> (Data, Int) {
+        guard let url = request.url else {
+            throw URLError(.badURL)
+        }
+        return try await data(from: url)
+    }
 }
 
 public struct URLSessionHTTPClient: HTTPClient {
@@ -16,6 +26,19 @@ public struct URLSessionHTTPClient: HTTPClient {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 200
         return (data, status)
     }
+
+    public func send(_ request: URLRequest) async throws -> (Data, Int) {
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+        return (data, status)
+    }
+}
+
+public enum AIProviderError: Error, Sendable, Equatable {
+    case missingAPIKey(SecretKey)
+    case httpStatus(Int)
+    case invalidResponse
+    case noCandidates
 }
 
 public enum WeatherAdapterError: Error, Sendable, Equatable {

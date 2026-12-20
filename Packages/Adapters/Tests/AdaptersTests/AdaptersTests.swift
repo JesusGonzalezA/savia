@@ -79,16 +79,119 @@ struct AdaptersTests {
             try await offlineGeocoder.search(query: "Madrid")
         }
     }
+
+    @Test("PlantNet exige clave, envía solo la foto limpia y decodifica candidatas (@REQ-041 @REQ-052)")
+    func plantNetIdentifierBehaviorAndPrivacy() async throws {
+        let secrets = InMemorySecretStore()
+        let rawJPEG = Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00, 0xFF, 0xDA, 0x00, 0x02, 0xFF, 0xD9])
+        let sanitized = try JPEGMetadataStripper().stripMetadata(from: rawJPEG)
+
+        let missingProvider = PlantNetPlantIdentifier(secretStore: secrets, client: StubHTTPClient(responses: []))
+        await #expect(throws: AIProviderError.missingAPIKey(.plantNet)) {
+            try await missingProvider.identify(photo: sanitized)
+        }
+
+        try await secrets.save("test-plantnet-key", for: .plantNet)
+        let responseJSON = """
+        {
+          "results": [
+            {
+              "score": 0.92,
+              "species": {
+                "scientificNameWithoutAuthor": "Monstera deliciosa",
+                "commonNames": ["Costilla de Adán"]
+              }
+            },
+            {
+              "score": 0.05,
+              "species": {
+                "scientificNameWithoutAuthor": "Epipremnum aureum",
+                "commonNames": ["Potus"]
+              }
+            }
+          ]
+        }
+        """
+        let spy = StubHTTPClient(responses: [.success((Data(responseJSON.utf8), 200))])
+        let provider = PlantNetPlantIdentifier(secretStore: secrets, client: spy)
+
+        let result = try await provider.identify(photo: sanitized)
+        #expect(result.providerName == "Pl@ntNet")
+        #expect(result.candidates.first?.species.scientificName == "Monstera deliciosa")
+        #expect(result.candidates.first?.confidencePercent == 92)
+
+        let sentRequest = try #require(await spy.lastRequest)
+        let bodyText = String(decoding: sentRequest.httpBody ?? Data(), as: UTF8.self)
+        #expect(bodyText.contains("name=\"images\""))
+        #expect(!bodyText.contains("Madrid"))
+        #expect(!bodyText.contains("Mi piso"))
+    }
+
+    @Test("Gemini exige clave, envía solo la especie y reutiliza caché por especie (@REQ-045 @REQ-052)")
+    func geminiCareGuidePrivacyAndCaching() async throws {
+        let secrets = InMemorySecretStore()
+        let unconfigured = GeminiCareGuideProvider(secretStore: secrets, client: StubHTTPClient(responses: []))
+        await #expect(throws: AIProviderError.missingAPIKey(.gemini)) {
+            try await unconfigured.careGuide(forScientificName: "Monstera deliciosa")
+        }
+
+        try await secrets.save("test-gemini-key", for: .gemini)
+        let guideJSON = """
+        {
+          "lightSummary": "Mucha luz sin sol directo",
+          "wateringSummary": "Cuando los primeros 3 cm estén secos",
+          "humiditySummary": "Húmeda",
+          "temperatureSummary": "18-27 °C",
+          "toxicToPets": true
+        }
+        """
+        let geminiEnvelope = """
+        {
+          "candidates": [{
+            "content": {
+              "parts": [{ "text": \(String(data: try JSONEncoder().encode(guideJSON), encoding: .utf8)!) }]
+            }
+          }]
+        }
+        """
+        let spy = StubHTTPClient(responses: [.success((Data(geminiEnvelope.utf8), 200))])
+        let provider = GeminiCareGuideProvider(secretStore: secrets, client: spy)
+
+        let first = try await provider.careGuide(forScientificName: "Monstera deliciosa")
+        #expect(first.toxicToPets == true)
+        #expect(first.lightSummary == "Mucha luz sin sol directo")
+
+        // Segunda llamada con otra capitalización debe usar caché (sin nueva llamada HTTP).
+        let second = try await provider.careGuide(forScientificName: "monstera deliciosa")
+        #expect(second == first)
+        #expect(await spy.requestCount == 1)
+
+        let sentBody = String(decoding: (await spy.lastRequest)?.httpBody ?? Data(), as: UTF8.self)
+        #expect(sentBody.contains("Monstera deliciosa"))
+        #expect(!sentBody.contains("Madrid"))
+        #expect(!sentBody.contains("Monsti"))
+    }
 }
 
 private actor StubHTTPClient: HTTPClient {
     private var queue: [Result<(Data, Int), Error>]
+    private(set) var lastRequest: URLRequest?
+    private(set) var requestCount = 0
 
     init(responses: [Result<(Data, Int), Error>]) {
         self.queue = responses
     }
 
     func data(from url: URL) async throws -> (Data, Int) {
+        requestCount += 1
+        lastRequest = URLRequest(url: url)
+        let next = queue.removeFirst()
+        return try next.get()
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, Int) {
+        requestCount += 1
+        lastRequest = request
         let next = queue.removeFirst()
         return try next.get()
     }
