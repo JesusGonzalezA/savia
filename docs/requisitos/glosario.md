@@ -17,4 +17,9 @@ Términos que usamos siempre igual en los requisitos, en la app y en el código.
 | **Ficha de cuidados** | Resumen práctico de la especie (luz, riego orientativo, humedad, temperatura, toxicidad para mascotas), generado con Gemini y cacheado por especie para no repetir llamadas. |
 | **Clave de IA** | API key personal del usuario (Pl@ntNet o Gemini), guardada cifrada en el Llavero del iPhone y nunca incluida en el código. |
 | **Riego (M4)** | Recomendación de **cuándo** y **cuánto** (en ml) regar una planta según su especie, estancia, estación y previsión del tiempo (incluyendo lluvia y evapotranspiración). |
-| **Diagnóstico (M5)** | Evaluación orientativa a partir de una foto cuando una planta parece enferma o tiene plagas, con pasos recomendados y posible ajuste del riego. |
+| **Evapotranspiración (ET₀)** | Medida diaria de cuánta agua pierden el suelo y las plantas por evaporación y transpiración según el clima (sol, temperatura, viento y humedad). |
+| **Puedes saltártelo** | Sección de la pantalla "Hoy" que agrupa las plantas de exterior cuyo riego se pospone automáticamente por previsión de lluvia. |
+| **Diagnóstico (M5)** | Evaluación orientativa en 4 pasos a partir de síntomas y fotos cuando una planta parece enferma o tiene plagas, con hipótesis principal, causas descartadas, pasos concretos y posible ajuste del riego. |
+| **Seguimiento** | Revisión programada a los 3, 5 o 7 días de un diagnóstico para comprobar si la planta mejora mediante una **foto de control**. |
+| **Foto de control** | Foto tomada el día del seguimiento para compararla lado a lado con la foto inicial del diagnóstico. |
+| **Consejo de ambiente (M6)** | Recomendación preventiva según la estancia y la previsión meteorológica: ventilación, aviso de heladas, ola de calor o reubicación por luz e interior/exterior. |

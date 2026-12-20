@@ -19,11 +19,11 @@ Cada archivo describe una **Característica** y varios **Escenarios**:
 | Etiqueta | Qué significa |
 |---|---|
 | `@REQ-NNN` | Identificador único del requisito. Enlaza el `.feature`, el issue de GitHub y los tests. |
-| `@casa`, `@estancias`, `@plantas`, `@ajustes` | Área funcional. La CI usa estas etiquetas para ejecutar solo los tests de las áreas modificadas. |
+| `@casa`, `@estancias`, `@plantas`, `@ajustes`, `@riego`, `@salud`, `@ambiente` | Área funcional. La CI usa estas etiquetas para ejecutar solo los tests de las áreas modificadas. |
 | `@e2e` | Se verifica de principio a fin por la interfaz de la app (XCUITest). |
 | `@dominio` | Se verifica en las reglas de negocio puras (Swift puro, corre rápido en Linux). |
 | `@privacidad` | Afecta a datos sensibles (ubicación, fotos, claves) y requiere revisión extra. |
-| `@milestone-M2`, `@milestone-M3` | Milestone al que pertenece el requisito. |
+| `@milestone-M2` … `@milestone-M6` | Milestone al que pertenece el requisito. |
 
 ### Rangos de numeración
 
@@ -31,13 +31,13 @@ Cada archivo describe una **Característica** y varios **Escenarios**:
 - `020–039`: Estancias
 - `040–079`: Plantas, identificación y cuidados
 - `080–089`: Ajustes y claves
-- `100–119`: Riego inteligente (M4, pendiente)
-- `120–139`: Salud y plagas (M5, pendiente)
-- `140–159`: Consejos de ambiente (M6, pendiente)
+- `100–119`: Riego inteligente (M4)
+- `120–139`: Salud y plagas (M5)
+- `140–159`: Consejos de ambiente (M6)
 
 ---
 
-## Índice de requisitos (M2 y M3)
+## Índice de requisitos (M2–M6)
 
 | ID | Característica | Milestone | Tipo | Archivo |
 |---|---|---|---|---|
@@ -65,5 +65,15 @@ Cada archivo describe una **Característica** y varios **Escenarios**:
 | `@REQ-051` | Aviso cuando falta una clave de IA | M3 | E2E | [051-clave-ia-no-configurada.feature](plantas/051-clave-ia-no-configurada.feature) |
 | `@REQ-052` | Privacidad de las fotos de mis plantas | M3 | Dominio · Privacidad | [052-privacidad-fotos.feature](plantas/052-privacidad-fotos.feature) |
 | `@REQ-080` | Gestionar mis claves de IA en Ajustes | M3 | E2E · Privacidad | [080-claves-ia.feature](ajustes/080-claves-ia.feature) |
+| `@REQ-100` | Cálculo de cuánto y cuándo regar cada planta | M4 | Dominio | [100-calculo-riego.feature](riego/100-calculo-riego.feature) |
+| `@REQ-101` | Posponer el riego por previsión de lluvia | M4 | Dominio | [101-posponer-por-lluvia.feature](riego/101-posponer-por-lluvia.feature) |
+| `@REQ-102` | Pantalla Hoy con avisos de riego y marcar como hecho | M4 | E2E | [102-avisos-hoy-y-regar.feature](riego/102-avisos-hoy-y-regar.feature) |
+| `@REQ-103` | Notificaciones locales diarias de riego | M4 | E2E | [103-notificaciones-riego.feature](riego/103-notificaciones-riego.feature) |
+| `@REQ-104` | Consulta del tiempo con Open-Meteo y degradación sin conexión | M4 | Dominio · Privacidad | [104-clima-open-meteo.feature](riego/104-clima-open-meteo.feature) |
+| `@REQ-120` | Flujo guiado de doctor de plantas en 4 pasos | M5 | E2E · Privacidad | [120-doctor-paso-a-paso.feature](salud/120-doctor-paso-a-paso.feature) |
+| `@REQ-121` | Ajustar el plan de riego tras un diagnóstico | M5 | E2E | [121-ajustar-riego-tras-diagnostico.feature](salud/121-ajustar-riego-tras-diagnostico.feature) |
+| `@REQ-122` | Seguimiento de un diagnóstico en la pantalla Hoy | M5 | E2E | [122-seguimiento-diagnostico.feature](salud/122-seguimiento-diagnostico.feature) |
+| `@REQ-140` | Consejos de ventilación, heladas y olas de calor | M6 | Dominio | [140-consejos-ventilacion-y-clima.feature](ambiente/140-consejos-ventilacion-y-clima.feature) |
+| `@REQ-141` | Consejos de reubicación por luz y ubicación interior o exterior | M6 | Dominio | [141-reubicacion-luz-y-exterior.feature](ambiente/141-reubicacion-luz-y-exterior.feature) |
 
 Ver también el [glosario del dominio](glosario.md).

@@ -1,0 +1,38 @@
+# language: es
+# Issue: #24
+@REQ-102 @riego @e2e @milestone-M4
+Característica: Pantalla Hoy con avisos de riego y marcar como hecho
+  Como dueño de plantas
+  Quiero ver cada día qué plantas toca regar, con cuánta agua y marcarlas como regadas
+  Para llevar el riego al día en pocos segundos
+
+  Escenario: Ver la lista "Regar hoy" con cantidad en mililitros y estancia
+    Dado que tengo "Moni" en "Salón" (250 ml) y "Poto" en "Dormitorio" (150 ml) con riego para hoy
+    Cuando abro la pantalla "Hoy"
+    Entonces veo en "Regar hoy" a "Moni" en "Salón" con "250 ml"
+    Y veo a "Poto" en "Dormitorio" con "150 ml"
+
+  Escenario: Marcar una planta como "Hecho" recalcula su próximo riego
+    Dado que estoy en la pantalla "Hoy" viendo a "Moni" en "Regar hoy"
+    Cuando pulso "Hecho" en "Moni"
+    Entonces "Moni" desaparece de la lista "Regar hoy"
+    Y en la ficha de "Moni" aparece registrada la fecha de hoy y su próximo riego recalculado
+
+  Escenario: Ver la sección "Puedes saltártelo" cuando llueve para plantas de exterior
+    Dado que tengo "Romero" en "Terraza" (exterior) con riego previsto hoy
+    Y que hay previsión de lluvia suficiente para posponerlo
+    Cuando abro la pantalla "Hoy"
+    Entonces veo a "Romero" en la sección "Puedes saltártelo" con el motivo de lluvia
+    Y no aparece como pendiente urgente en "Regar hoy"
+
+  Escenario: Puedo marcar como regada una planta en "Puedes saltártelo" si está bajo techo
+    Dado que veo a "Romero" en la sección "Puedes saltártelo" de la pantalla "Hoy"
+    Cuando elijo regarla igualmente y pulso "Hecho"
+    Entonces se registra el riego de hoy para "Romero"
+    Y se recalcula su próxima fecha de riego
+
+  Escenario: Mensaje claro cuando hoy no toca regar ninguna planta
+    Dado que ninguna de mis plantas tiene riego previsto para hoy
+    Cuando abro la pantalla "Hoy"
+    Entonces veo un mensaje indicando que hoy no toca regar ninguna planta
+    Y veo cuándo será el próximo riego pendiente
