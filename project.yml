@@ -1,0 +1,49 @@
+name: Savia
+options:
+  bundleIdPrefix: dev.jesusgonzaleza
+  deploymentTarget:
+    iOS: "26.0"
+  xcodeVersion: "27.0"
+  generateEmptyDirectories: true
+
+packages:
+  Domain:
+    path: Packages/Domain
+  DesignSystem:
+    path: Packages/DesignSystem
+  Adapters:
+    path: Packages/Adapters
+
+targets:
+  Savia:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    dependencies:
+      - package: Domain
+      - package: DesignSystem
+      - package: Adapters
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.jesusgonzaleza.savia
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Savia
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Savia usa tu ubicación aproximada (~1 km) solo para consultar el tiempo de tu zona y ajustar los riegos."
+        INFOPLIST_KEY_NSCameraUsageDescription: "Savia usa la cámara para hacer fotos de tus plantas e identificarlas o revisar su salud."
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+
+  SaviaUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Savia
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        TEST_TARGET_NAME: Savia

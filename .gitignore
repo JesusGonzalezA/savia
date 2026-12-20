@@ -2,6 +2,7 @@
 # Xcode
 DerivedData/
 build/
+Savia.xcodeproj/
 *.xcuserstate
 xcuserdata/
 .swiftpm/
