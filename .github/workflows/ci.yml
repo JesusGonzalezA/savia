@@ -23,7 +23,7 @@ jobs:
       features: ${{ steps.filter.outputs.features }}
       requisitos: ${{ steps.filter.outputs.requisitos }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -54,7 +54,7 @@ jobs:
     if: github.event_name == 'push' || needs.changes.outputs.requisitos == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Verificar archivos .feature e issues
         run: python3 scripts/check_bdd_traceability.py
 
@@ -66,7 +66,7 @@ jobs:
     container:
       image: swift:6.1-noble
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Ejecutar swift test en Packages/Domain
         working-directory: Packages/Domain
         run: swift test --parallel
@@ -79,7 +79,7 @@ jobs:
     container:
       image: swift:6.1-noble
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Ejecutar swift test en Packages/Adapters
         working-directory: Packages/Adapters
         run: swift test --parallel
@@ -90,7 +90,7 @@ jobs:
     if: github.event_name == 'push' || needs.changes.outputs.designsystem == 'true' || needs.changes.outputs.features == 'true'
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Mostrar versión de Xcode y Swift
         run: |
           xcodebuild -version
@@ -106,7 +106,7 @@ jobs:
     name: Escaneo de secretos (gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v2
