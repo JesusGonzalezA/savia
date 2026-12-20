@@ -19,6 +19,8 @@ jobs:
     outputs:
       domain: ${{ steps.filter.outputs.domain }}
       adapters: ${{ steps.filter.outputs.adapters }}
+      designsystem: ${{ steps.filter.outputs.designsystem }}
+      features: ${{ steps.filter.outputs.features }}
       requisitos: ${{ steps.filter.outputs.requisitos }}
     steps:
       - uses: actions/checkout@v4
@@ -32,6 +34,15 @@ jobs:
             adapters:
               - 'Packages/Domain/**'
               - 'Packages/Adapters/**'
+              - '.github/workflows/ci.yml'
+            designsystem:
+              - 'Packages/DesignSystem/**'
+              - '.github/workflows/ci.yml'
+            features:
+              - 'Packages/Domain/**'
+              - 'Packages/Adapters/**'
+              - 'Packages/DesignSystem/**'
+              - 'Packages/Features/**'
               - '.github/workflows/ci.yml'
             requisitos:
               - 'docs/requisitos/**'
@@ -72,6 +83,24 @@ jobs:
       - name: Ejecutar swift test en Packages/Adapters
         working-directory: Packages/Adapters
         run: swift test --parallel
+
+  apple-packages-build:
+    name: Build DesignSystem y Features (SwiftUI en macOS)
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.designsystem == 'true' || needs.changes.outputs.features == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mostrar versión de Xcode y Swift
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Compilar Packages/DesignSystem
+        working-directory: Packages/DesignSystem
+        run: swift build
+      - name: Compilar Packages/Features
+        working-directory: Packages/Features
+        run: swift build
 
   secrets-scan:
     name: Escaneo de secretos (gitleaks)
