@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #12
 @REQ-004 @casa @e2e @milestone-M2
 Característica: Editar mi casa
   Como dueño de plantas

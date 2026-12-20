@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #17
 @REQ-044 @plantas @dominio @milestone-M3
 Característica: Apodo y estancia de una planta
   Como dueño de plantas

@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #17
 @REQ-042 @plantas @e2e @milestone-M3
 Característica: Escribir la especie a mano
   Como dueño de plantas

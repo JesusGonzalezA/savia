@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #16
 @REQ-052 @plantas @dominio @privacidad @milestone-M3
 Característica: Privacidad de las fotos de mis plantas
   Como dueño de plantas que cuida su privacidad

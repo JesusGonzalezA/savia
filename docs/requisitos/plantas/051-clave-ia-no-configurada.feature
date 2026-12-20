@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #15
 @REQ-051 @plantas @ajustes @e2e @milestone-M3
 Característica: Aviso cuando falta una clave de IA
   Como dueño de plantas

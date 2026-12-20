@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #14
 @REQ-022 @estancias @e2e @milestone-M2
 Característica: Editar una estancia
   Como dueño de plantas

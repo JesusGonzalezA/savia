@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #16
 @REQ-041 @plantas @e2e @milestone-M3
 Característica: Identificar la especie de una planta por su foto
   Como dueño de plantas que no siempre sabe cómo se llaman

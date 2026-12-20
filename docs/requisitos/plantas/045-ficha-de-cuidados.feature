@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #18
 @REQ-045 @plantas @e2e @milestone-M3
 Característica: Ficha de cuidados de la especie
   Como dueño de plantas

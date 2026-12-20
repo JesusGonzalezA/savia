@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #13
 @REQ-020 @estancias @e2e @milestone-M2
 Característica: Crear una estancia
   Como dueño de plantas

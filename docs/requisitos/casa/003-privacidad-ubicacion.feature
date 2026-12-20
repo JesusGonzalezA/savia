@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #11
 @REQ-003 @casa @dominio @privacidad @milestone-M2
 Característica: La ubicación de mi casa se guarda de forma aproximada
   Como dueño de plantas que cuida su privacidad

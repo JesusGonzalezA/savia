@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #12
 @REQ-005 @casa @e2e @privacidad @milestone-M2
 Característica: Borrar mi casa
   Como dueño de plantas

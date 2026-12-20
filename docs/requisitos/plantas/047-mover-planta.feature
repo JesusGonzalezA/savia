@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #19
 @REQ-047 @plantas @e2e @milestone-M3
 Característica: Mover una planta de estancia
   Como dueño de plantas

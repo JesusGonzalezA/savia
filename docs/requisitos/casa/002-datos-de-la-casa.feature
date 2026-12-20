@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #11
 @REQ-002 @casa @dominio @milestone-M2
 Característica: Reglas de los datos de la casa
   Como dueño de plantas

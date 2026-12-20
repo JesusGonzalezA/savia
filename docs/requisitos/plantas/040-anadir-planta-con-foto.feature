@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #16
 @REQ-040 @plantas @e2e @milestone-M3
 Característica: Añadir una planta con una foto
   Como dueño de plantas

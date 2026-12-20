@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #19
 @REQ-048 @plantas @e2e @privacidad @milestone-M3
 Característica: Borrar una planta
   Como dueño de plantas

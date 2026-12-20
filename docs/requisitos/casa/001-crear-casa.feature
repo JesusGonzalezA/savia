@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #11
 @REQ-001 @casa @e2e @milestone-M2
 Característica: Crear mi casa con su ubicación
   Como dueño de plantas

@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #16
 @REQ-043 @plantas @e2e @milestone-M3
 Característica: Problemas al identificar una planta
   Como dueño de plantas

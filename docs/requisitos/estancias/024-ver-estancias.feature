@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #13
 @REQ-024 @estancias @e2e @milestone-M2
 Característica: Ver las estancias de mi casa
   Como dueño de plantas

@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #15
 @REQ-080 @ajustes @e2e @privacidad @milestone-M3
 Característica: Gestionar mis claves de IA en Ajustes
   Como dueño de plantas que usa sus propias cuentas de IA

@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #19
 @REQ-046 @plantas @e2e @milestone-M3
 Característica: Editar una planta
   Como dueño de plantas

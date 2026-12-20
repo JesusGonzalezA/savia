@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #13
 @REQ-021 @estancias @dominio @milestone-M2
 Característica: Reglas de los datos de una estancia
   Como dueño de plantas

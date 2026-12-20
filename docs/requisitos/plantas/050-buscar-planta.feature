@@ -1,5 +1,5 @@
 # language: es
-# Issue: pendiente de crear
+# Issue: #20
 @REQ-050 @plantas @e2e @milestone-M3
 Característica: Buscar una planta
   Como dueño de plantas con muchas plantas
