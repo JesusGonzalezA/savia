@@ -1,0 +1,208 @@
+openapi: 3.1.0
+info:
+  title: Savia API (BFF / Proxy stateless)
+  version: 0.1.0
+  description: |
+    Contrato borrador del futuro backend opcional de Savia (ver docs/adr/004-estrategia-backend.md).
+    Diseñado bajo minimización estricta de datos (sin PII): no recibe ni almacena casa, estancias,
+    dirección ni ubicación del usuario. Actúa como proxy autenticado (App Attest) y caché de fichas por especie.
+servers:
+  - url: https://api.savia.example/v1
+    description: Entorno futuro de producción (pendiente de desplegar en M7+)
+
+security:
+  - appAttest: []
+
+paths:
+  /identify:
+    post:
+      summary: Identificar especie a partir de una foto limpia de metadatos EXIF/GPS
+      operationId: identifyPlant
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+                  description: JPEG ya limpiado de metadatos EXIF/GPS en el dispositivo
+      responses:
+        "200":
+          description: Lista ordenada de hasta 5 candidatas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentificationResult"
+        "429":
+          description: Límite de cuota alcanzado
+        "502":
+          description: Error del proveedor externo
+
+  /care-guides/{scientificName}:
+    get:
+      summary: Obtener ficha de cuidados cacheada por especie
+      operationId: getCareGuide
+      parameters:
+        - name: scientificName
+          in: path
+          required: true
+          schema:
+            type: string
+            example: Monstera deliciosa
+      responses:
+        "200":
+          description: Ficha de cuidados (cacheada o recién generada)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CareGuide"
+        "404":
+          description: Especie no reconocida
+
+  /diagnose:
+    post:
+      summary: Diagnosticar estado de una planta a partir de síntomas y 1–3 fotos limpias (M5)
+      operationId: diagnosePlant
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [symptoms, images]
+              properties:
+                speciesScientificName:
+                  type: string
+                  example: Monstera deliciosa
+                symptoms:
+                  type: array
+                  items:
+                    type: string
+                  example: [hojas_amarillas, manchas_marrones]
+                note:
+                  type: string
+                  maxLength: 300
+                images:
+                  type: array
+                  minItems: 1
+                  maxItems: 3
+                  items:
+                    type: string
+                    format: binary
+                    description: JPEGs limpios de metadatos EXIF/GPS
+      responses:
+        "200":
+          description: Hipótesis principal, posibles causas, plan de acción y ajuste sugerido de riego
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiagnosisResult"
+        "429":
+          description: Límite de cuota alcanzado
+
+components:
+  securitySchemes:
+    appAttest:
+      type: apiKey
+      in: header
+      name: X-Apple-App-Attest
+
+  schemas:
+    Species:
+      type: object
+      required: [scientificName]
+      properties:
+        scientificName:
+          type: string
+        commonName:
+          type: string
+          nullable: true
+
+    IdentificationCandidate:
+      type: object
+      required: [species, confidence]
+      properties:
+        species:
+          $ref: "#/components/schemas/Species"
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        referenceImageURL:
+          type: string
+          format: uri
+          nullable: true
+
+    IdentificationResult:
+      type: object
+      required: [candidates, providerName]
+      properties:
+        candidates:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/IdentificationCandidate"
+        providerName:
+          type: string
+          example: Pl@ntNet
+
+    CareGuide:
+      type: object
+      required:
+        - speciesScientificName
+        - lightSummary
+        - wateringSummary
+        - humiditySummary
+        - temperatureSummary
+        - toxicToPets
+      properties:
+        speciesScientificName:
+          type: string
+        lightSummary:
+          type: string
+        wateringSummary:
+          type: string
+        humiditySummary:
+          type: string
+        temperatureSummary:
+          type: string
+        toxicToPets:
+          type: boolean
+
+    DiagnosisResult:
+      type: object
+      required:
+        - primaryHypothesis
+        - confidence
+        - actionSteps
+        - suggestedFollowUpDays
+      properties:
+        primaryHypothesis:
+          type: string
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        secondaryCauses:
+          type: array
+          items:
+            type: string
+        observations:
+          type: array
+          items:
+            type: string
+        actionSteps:
+          type: array
+          items:
+            type: string
+        suggestedIntervalDays:
+          type: integer
+          nullable: true
+          minimum: 1
+        suggestedFollowUpDays:
+          type: integer
+          enum: [3, 5, 7]
