@@ -69,6 +69,7 @@ public protocol GardenRepository: Sendable {
 
     func fetchPlants(inRoom roomID: UUID?) async -> [Plant]
     func addPlant(_ plant: Plant) async throws
+    func updatePlant(_ plant: Plant) async throws
     func movePlant(id: UUID, toRoom destinationRoomID: UUID) async throws
     func deletePlant(id: UUID) async
 }
@@ -158,6 +159,16 @@ public actor InMemoryGardenRepository: GardenRepository {
             throw PlantValidationError.roomNotFound
         }
         plants.append(plant)
+    }
+
+    public func updatePlant(_ plant: Plant) throws {
+        guard let index = plants.firstIndex(where: { $0.id == plant.id }) else {
+            throw PlantValidationError.plantNotFound
+        }
+        guard rooms.contains(where: { $0.id == plant.roomID }) else {
+            throw PlantValidationError.roomNotFound
+        }
+        plants[index] = plant
     }
 
     public func movePlant(id: UUID, toRoom destinationRoomID: UUID) throws {

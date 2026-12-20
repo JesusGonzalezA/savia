@@ -95,4 +95,33 @@ struct PlantDomainTests {
         #expect(PlantCatalog.search([moni, romero], query: "ROSMARINUS").map(\.id) == [romero.id])
         #expect(PlantCatalog.search([moni, romero], query: "moni").map(\.id) == [moni.id])
     }
+
+    @Test("Editar una planta actualiza apodo, especie y foto, y rechaza planta inexistente (@REQ-046)")
+    func updatePlantChangesFieldsAndValidatesExistence() async throws {
+        let (repo, salon, _) = try await setupRepoWithTwoRooms()
+        let initialPhoto = Data([0xFF, 0xD8, 0x01, 0xFF, 0xD9])
+        let original = try Plant(
+            species: try Species(scientificName: "Monstera deliciosa", commonName: "Costilla de Adán"),
+            nickname: "Monsti",
+            roomID: salon.id,
+            photoData: initialPhoto
+        )
+        try await repo.addPlant(original)
+
+        var updated = original
+        updated.nickname = "Costilla"
+        updated.species = try Species(scientificName: "Monstera adansonii", commonName: "Monstera monkey")
+        updated.photoData = Data([0xFF, 0xD8, 0x02, 0xFF, 0xD9])
+        try await repo.updatePlant(updated)
+
+        let stored = try #require(await repo.fetchPlants(inRoom: salon.id).first)
+        #expect(stored.nickname == "Costilla")
+        #expect(stored.species.scientificName == "Monstera adansonii")
+        #expect(stored.photoData == updated.photoData)
+
+        let ghost = try Plant(species: try Species(scientificName: "Ficus lyrata"), roomID: salon.id)
+        await #expect(throws: PlantValidationError.plantNotFound) {
+            try await repo.updatePlant(ghost)
+        }
+    }
 }

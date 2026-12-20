@@ -31,12 +31,14 @@ public struct Plant: Identifiable, Sendable, Equatable, Codable {
     public var species: Species
     public var nickname: String?
     public var roomID: UUID
+    public var photoData: Data?
 
     public init(
         id: UUID = UUID(),
         species: Species,
         nickname: String? = nil,
-        roomID: UUID
+        roomID: UUID,
+        photoData: Data? = nil
     ) throws {
         let cleanedNickname = nickname?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let cleanedNickname, !cleanedNickname.isEmpty {
@@ -50,6 +52,7 @@ public struct Plant: Identifiable, Sendable, Equatable, Codable {
         self.id = id
         self.species = species
         self.roomID = roomID
+        self.photoData = photoData
     }
 
     public var baseDisplayName: String {
