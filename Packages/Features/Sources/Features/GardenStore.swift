@@ -9,6 +9,8 @@ public final class GardenStore {
     public private(set) var house: House?
     public private(set) var rooms: [Room] = []
     public private(set) var plants: [Plant] = []
+    public private(set) var diagnoses: [DiagnosisRecord] = []
+    public private(set) var dueFollowUps: [DiagnosisRecord] = []
     public private(set) var plantNetSuffix: String?
     public private(set) var geminiSuffix: String?
 
@@ -19,12 +21,14 @@ public final class GardenStore {
     public private(set) var notificationPermissionDenied = false
 
     public let isUITestMode: Bool
+    private let forceDueFollowUp: Bool
 
     private let repository: any GardenRepository
     private let geocoder: any LocationGeocoder
     private let secretStore: any SecretStore
     private let plantIdentifier: any PlantIdentifier
     private let careGuideProvider: any CareGuideProvider
+    private let plantDoctor: any PlantDoctor
     private let weatherProvider: any WeatherProvider
     private let notificationScheduler: any NotificationScheduler
     private let photoStripper: any PhotoMetadataStripper
@@ -36,26 +40,32 @@ public final class GardenStore {
         secretStore: any SecretStore,
         plantIdentifier: any PlantIdentifier,
         careGuideProvider: any CareGuideProvider,
+        plantDoctor: any PlantDoctor,
         weatherProvider: any WeatherProvider,
         notificationScheduler: any NotificationScheduler,
         photoStripper: any PhotoMetadataStripper = JPEGMetadataStripper(),
-        isUITestMode: Bool = false
+        isUITestMode: Bool = false,
+        forceDueFollowUp: Bool = false
     ) {
         self.repository = repository
         self.geocoder = geocoder
         self.secretStore = secretStore
         self.plantIdentifier = plantIdentifier
         self.careGuideProvider = careGuideProvider
+        self.plantDoctor = plantDoctor
         self.weatherProvider = weatherProvider
         self.notificationScheduler = notificationScheduler
         self.photoStripper = photoStripper
         self.isUITestMode = isUITestMode
+        self.forceDueFollowUp = forceDueFollowUp
     }
 
     public func load() async {
         house = await repository.fetchHouse()
         rooms = await repository.fetchRooms()
         plants = await repository.fetchPlants(inRoom: nil)
+        diagnoses = await repository.fetchDiagnoses(forPlant: nil)
+        dueFollowUps = DiagnosisAdvisor.dueFollowUps(diagnoses: diagnoses, now: .now)
         plantNetSuffix = await secretStore.maskedSuffix(for: .plantNet)
         geminiSuffix = await secretStore.maskedSuffix(for: .gemini)
         reminderSettings = await notificationScheduler.loadSettings()
@@ -63,6 +73,7 @@ public final class GardenStore {
     }
 
     public func refreshTodayPlan(now: Date = .now) async {
+        dueFollowUps = DiagnosisAdvisor.dueFollowUps(diagnoses: diagnoses, now: now)
         guard let house else {
             weather = nil
             todayPlan = .empty
@@ -75,7 +86,6 @@ public final class GardenStore {
         do {
             resolvedWeather = try await weatherProvider.forecast(for: house.location)
         } catch {
-            // Degradación elegante sin conexión: clima templado base (@REQ-104).
             resolvedWeather = weather ?? DailyWeatherSummary(
                 temperatureCelsius: 14,
                 expectedRainMillimetersTomorrow: 0,
@@ -103,6 +113,106 @@ public final class GardenStore {
         )
 
         await notificationScheduler.syncPendingCount(plan.dueToday.count)
+    }
+
+    public func diagnoses(for plantID: UUID) -> [DiagnosisRecord] {
+        diagnoses.filter { $0.plantID == plantID }
+    }
+
+    public func plant(for id: UUID) -> Plant? {
+        plants.first { $0.id == id }
+    }
+
+    public func displayName(forPlantID id: UUID) -> String {
+        guard let plant = plant(for: id) else { return "Planta" }
+        return displayNamesByPlantID()[id] ?? plant.baseDisplayName
+    }
+
+    public func diagnose(
+        plant: Plant,
+        symptoms: [PlantSymptom],
+        note: String?,
+        rawPhotos: [Data]
+    ) async throws -> (DiagnosisResult, Data?) {
+        let sanitizedPhotos = try rawPhotos.map { try photoStripper.stripMetadata(from: $0) }
+        let request = try DiagnosisRequest(
+            speciesScientificName: plant.species.scientificName,
+            symptoms: symptoms,
+            note: note,
+            photos: sanitizedPhotos
+        )
+        let result = try await plantDoctor.diagnose(request)
+        return (result, sanitizedPhotos.first?.data)
+    }
+
+    public func saveDiagnosis(
+        plantID: UUID,
+        symptoms: [PlantSymptom],
+        note: String?,
+        initialPhotoData: Data?,
+        result: DiagnosisResult,
+        applyWateringAdjustment: Bool,
+        followUpDays: Int,
+        now: Date = .now
+    ) async throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let followUpDate = forceDueFollowUp
+            ? now
+            : (calendar.date(byAdding: .day, value: followUpDays, to: now) ?? now)
+
+        let record = DiagnosisRecord(
+            plantID: plantID,
+            createdAt: now,
+            symptoms: symptoms,
+            note: note,
+            initialPhotoData: initialPhotoData,
+            result: result,
+            appliedWateringAdjustment: applyWateringAdjustment && result.suggestedIntervalDays != nil,
+            followUpDate: followUpDate,
+            controlPhotoData: nil,
+            isResolved: false
+        )
+        try await repository.saveDiagnosis(record)
+
+        if applyWateringAdjustment,
+           let suggestedDays = result.suggestedIntervalDays,
+           var plant = plants.first(where: { $0.id == plantID }) {
+            plant.customWateringIntervalDays = suggestedDays
+            plant.nextWateringDate = WateringEngine.nextWateringDate(from: now, intervalDays: suggestedDays)
+            try await repository.updatePlant(plant)
+        }
+
+        await load()
+    }
+
+    public func resolveFollowUp(diagnosisID: UUID, controlPhotoData: Data?) async throws {
+        guard var record = diagnoses.first(where: { $0.id == diagnosisID }) else {
+            throw DiagnosisValidationError.diagnosisNotFound
+        }
+        if let controlPhotoData {
+            record.controlPhotoData = try? photoStripper.stripMetadata(from: controlPhotoData).data
+        }
+        record.isResolved = true
+        try await repository.updateDiagnosis(record)
+        await load()
+    }
+
+    public func rescheduleFollowUp(
+        diagnosisID: UUID,
+        days: Int,
+        controlPhotoData: Data?,
+        now: Date = .now
+    ) async throws {
+        guard var record = diagnoses.first(where: { $0.id == diagnosisID }) else {
+            throw DiagnosisValidationError.diagnosisNotFound
+        }
+        if let controlPhotoData {
+            record.controlPhotoData = try? photoStripper.stripMetadata(from: controlPhotoData).data
+        }
+        let calendar = Calendar(identifier: .gregorian)
+        record.followUpDate = calendar.date(byAdding: .day, value: max(1, days), to: now) ?? now
+        try await repository.updateDiagnosis(record)
+        await load()
     }
 
     public func markWatered(plantID: UUID, now: Date = .now) async throws {
@@ -299,6 +409,14 @@ public final class GardenStore {
             case .cannotMoveToSameRoom: "Elige una estancia diferente"
             }
         }
+        if let diagError = error as? DiagnosisValidationError {
+            return switch diagError {
+            case .noSymptoms: "Elige al menos un síntoma para continuar"
+            case .invalidPhotoCount: "Añade entre 1 y 3 fotos antes de analizar"
+            case .invalidFollowUpDays: "Elige 3, 5 o 7 días para la revisión"
+            case .diagnosisNotFound: "No encontramos ese diagnóstico"
+            }
+        }
         if let photoError = error as? PhotoPrivacyError {
             return switch photoError {
             case .emptyPhoto: "La foto está vacía. Prueba con otra imagen"
@@ -308,9 +426,9 @@ public final class GardenStore {
         if let aiError = error as? AIProviderError {
             return switch aiError {
             case .missingAPIKey(.plantNet): "Para identificar plantas necesitas una clave de Pl@ntNet"
-            case .missingAPIKey(.gemini): "Para ver los cuidados necesitas una clave de Gemini"
+            case .missingAPIKey(.gemini): "Para usar el doctor o ver los cuidados necesitas una clave de Gemini"
             case .httpStatus: "El servicio no está disponible ahora mismo. Inténtalo más tarde"
-            case .invalidResponse: "No hemos podido preparar la ficha. Inténtalo más tarde"
+            case .invalidResponse: "No hemos podido preparar el análisis. Inténtalo más tarde"
             case .noCandidates: "No reconocemos esta planta. Prueba con otra foto o escribe la especie"
             }
         }

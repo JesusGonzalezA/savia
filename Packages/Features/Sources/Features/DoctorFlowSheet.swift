@@ -1,0 +1,395 @@
+import DesignSystem
+import Domain
+import SwiftUI
+
+public struct DoctorFlowSheet: View {
+    let store: GardenStore
+    let plant: Plant
+
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var step = 1
+    @State private var selectedSymptoms: Set<PlantSymptom> = []
+    @State private var note = ""
+    @State private var photoSlots: [Int: Data] = [:]
+    @State private var isAnalyzing = false
+    @State private var errorMessage: String?
+
+    @State private var diagnosisResult: DiagnosisResult?
+    @State private var initialSanitizedPhoto: Data?
+    @State private var applyWateringAdjustment = true
+    @State private var followUpDays = 5
+
+    private let slotDefinitions: [(index: Int, title: String, hint: String, optional: Bool)] = [
+        (0, "Plano general", "Planta entera, maceta y luz de la estancia", false),
+        (1, "Hoja de cerca", "Enfoca las manchas o el envés afectado", false),
+        (2, "Tierra y tallos", "Base del tallo y estado del sustrato", true),
+    ]
+
+    public init(store: GardenStore, plant: Plant) {
+        self.store = store
+        self.plant = plant
+    }
+
+    public var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                SaviaStepper(currentStep: step, totalSteps: 4, stepTitle: stepTitle)
+                    .padding(.horizontal, SaviaSpacing.lg)
+                    .padding(.vertical, SaviaSpacing.md)
+                    .background(SaviaColor.bg)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                        if let errorMessage {
+                            SaviaBanner(
+                                variant: .danger,
+                                title: "Ha ocurrido un problema",
+                                message: errorMessage
+                            )
+                            if step == 2 {
+                                SaviaButton("Reintentar", variant: .secondary, size: .compact, icon: "arrow.clockwise") {
+                                    Task { await runAnalysis() }
+                                }
+                            }
+                        }
+
+                        switch step {
+                        case 1: symptomsStep
+                        case 2: photosStep
+                        case 3: diagnosisStep
+                        default: followUpStep
+                        }
+                    }
+                    .padding(SaviaSpacing.lg)
+                }
+                .scrollDismissesKeyboard(.interactively)
+
+                bottomBar
+            }
+            .background(SaviaColor.bg)
+            .navigationTitle("Doctor · \(store.displayName(forPlantID: plant.id))")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cerrar") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private var stepTitle: String {
+        switch step {
+        case 1: "Síntomas"
+        case 2: "Fotos"
+        case 3: "Diagnóstico"
+        default: "Seguimiento"
+        }
+    }
+
+    // MARK: - Paso 1: Síntomas
+
+    private var symptomsStep: some View {
+        VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+            Text("¿Qué síntomas ves?")
+                .font(SaviaTypography.title)
+                .foregroundStyle(SaviaColor.text)
+
+            LazyVGrid(
+                columns: [GridItem(.flexible()), GridItem(.flexible())],
+                spacing: SaviaSpacing.sm
+            ) {
+                ForEach(PlantSymptom.allCases, id: \.self) { symptom in
+                    SaviaSymptomTile(
+                        title: symptom.title,
+                        hint: symptom.hint,
+                        icon: symptom.icon,
+                        isSelected: selectedSymptoms.contains(symptom)
+                    ) {
+                        if selectedSymptoms.contains(symptom) {
+                            selectedSymptoms.remove(symptom)
+                        } else {
+                            selectedSymptoms.insert(symptom)
+                        }
+                        errorMessage = nil
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                Text("Nota opcional")
+                    .font(SaviaTypography.bodyStrong)
+                    .foregroundStyle(SaviaColor.text)
+                TextField("Ej. Desde hace 4 días tras regar", text: $note)
+                    .font(SaviaTypography.body)
+                    .submitLabel(.done)
+                    .padding(SaviaSpacing.md)
+                    .frame(minHeight: SaviaTouchTarget.minSize)
+                    .background(
+                        SaviaColor.surface,
+                        in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                            .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+                    }
+                    .accessibilityLabel("Nota opcional")
+            }
+        }
+    }
+
+    // MARK: - Paso 2: Fotos
+
+    private var photosStep: some View {
+        VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+            Text("Añade de 1 a 3 fotos")
+                .font(SaviaTypography.title)
+                .foregroundStyle(SaviaColor.text)
+
+            SaviaBanner(
+                variant: .info,
+                title: "Privacidad y consejo de foto",
+                message: "Usa luz natural sin flash. Eliminamos los metadatos y la ubicación GPS de cada foto antes de enviarla.",
+                icon: "lock.shield.fill"
+            )
+
+            ForEach(slotDefinitions, id: \.index) { slot in
+                SaviaPhotoSlot(
+                    title: slot.title,
+                    hint: slot.hint,
+                    isOptional: slot.optional,
+                    isFilled: photoSlots[slot.index] != nil
+                ) {
+                    if photoSlots[slot.index] != nil {
+                        photoSlots.removeValue(forKey: slot.index)
+                    } else {
+                        photoSlots[slot.index] = makeSampleJPEG(tag: UInt8(slot.index + 1))
+                    }
+                    errorMessage = nil
+                }
+            }
+        }
+    }
+
+    // MARK: - Paso 3: Diagnóstico
+
+    @ViewBuilder
+    private var diagnosisStep: some View {
+        if let result = diagnosisResult {
+            VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                HStack {
+                    SaviaBadge(result.severity.displayName, tone: .warn, showDot: true)
+                    Spacer()
+                    SaviaBadge("\(result.confidencePercent)% confianza", tone: .primary, icon: "checkmark")
+                }
+
+                Text(result.primaryHypothesis)
+                    .font(SaviaTypography.title)
+                    .foregroundStyle(SaviaColor.text)
+
+                SaviaProgressBar(value: result.confidence, label: "Confianza del diagnóstico")
+
+                if !result.ruledOutCauses.isEmpty {
+                    SaviaCard(isCompact: true) {
+                        VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                            Text("Causas descartadas")
+                                .font(SaviaTypography.bodyStrong)
+                                .foregroundStyle(SaviaColor.text)
+                            ForEach(result.ruledOutCauses, id: \.self) { cause in
+                                Text("• \(cause)")
+                                    .font(SaviaTypography.subhead)
+                                    .foregroundStyle(SaviaColor.textMuted)
+                            }
+                        }
+                    }
+                }
+
+                if !result.observations.isEmpty {
+                    SaviaCard(isCompact: true) {
+                        VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                            Text("Qué observar")
+                                .font(SaviaTypography.bodyStrong)
+                                .foregroundStyle(SaviaColor.text)
+                            ForEach(result.observations, id: \.self) { item in
+                                Text("• \(item)")
+                                    .font(SaviaTypography.subhead)
+                                    .foregroundStyle(SaviaColor.text)
+                            }
+                        }
+                    }
+                }
+
+                SaviaCard(isCompact: true) {
+                    VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                        Text("Plan de acción")
+                            .font(SaviaTypography.bodyStrong)
+                            .foregroundStyle(SaviaColor.text)
+                        ForEach(Array(result.actionSteps.enumerated()), id: \.offset) { index, action in
+                            Text("\(index + 1). \(action)")
+                                .font(SaviaTypography.body)
+                                .foregroundStyle(SaviaColor.text)
+                        }
+                    }
+                }
+
+                if let suggestedDays = result.suggestedIntervalDays {
+                    SaviaCard(isSelected: applyWateringAdjustment, isCompact: true) {
+                        VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                            Text("Ajuste de riego sugerido")
+                                .font(SaviaTypography.bodyStrong)
+                                .foregroundStyle(SaviaColor.text)
+                            Text("Propone regar cada \(suggestedDays) días.")
+                                .font(SaviaTypography.subhead)
+                                .foregroundStyle(SaviaColor.textMuted)
+
+                            HStack(spacing: SaviaSpacing.sm) {
+                                SaviaButton(
+                                    "Aplicar ajuste",
+                                    variant: applyWateringAdjustment ? .primary : .secondary,
+                                    size: .compact
+                                ) {
+                                    applyWateringAdjustment = true
+                                }
+                                SaviaButton(
+                                    "Mantener mi plan actual",
+                                    variant: applyWateringAdjustment ? .secondary : .primary,
+                                    size: .compact
+                                ) {
+                                    applyWateringAdjustment = false
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SaviaBanner(
+                    variant: .warning,
+                    title: "Diagnóstico orientativo",
+                    message: "Generado por IA a partir de tus síntomas y fotos; si empeora, consulta en un vivero."
+                )
+            }
+        }
+    }
+
+    // MARK: - Paso 4: Seguimiento
+
+    private var followUpStep: some View {
+        VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+            Text("¿Cuándo la revisamos?")
+                .font(SaviaTypography.title)
+                .foregroundStyle(SaviaColor.text)
+
+            Text("Crearemos un aviso en Hoy para hacer una foto de control y comparar su evolución.")
+                .font(SaviaTypography.subhead)
+                .foregroundStyle(SaviaColor.textMuted)
+
+            HStack(spacing: SaviaSpacing.sm) {
+                ForEach(DiagnosisRecord.allowedFollowUpDays, id: \.self) { days in
+                    SaviaChip(
+                        "\(days) días",
+                        icon: "calendar",
+                        isSelected: followUpDays == days
+                    ) {
+                        followUpDays = days
+                    }
+                }
+            }
+
+            SaviaBanner(
+                variant: .tip,
+                title: "Seguimiento en \(followUpDays) días",
+                message: "Verás un recordatorio directo en la pantalla Hoy para revisar \(store.displayName(forPlantID: plant.id))."
+            )
+        }
+    }
+
+    // MARK: - Barra inferior
+
+    private var bottomBar: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: SaviaSpacing.sm) {
+                if step > 1 && step < 4 {
+                    SaviaButton("Atrás", variant: .ghost, size: .compact) {
+                        step -= 1
+                        errorMessage = nil
+                    }
+                }
+                if step == 1 {
+                    SaviaButton(
+                        "Continuar a fotos",
+                        icon: "camera",
+                        fullWidth: true
+                    ) {
+                        step = 2
+                        errorMessage = nil
+                    }
+                    .disabled(selectedSymptoms.isEmpty)
+                } else if step == 2 {
+                    SaviaButton(
+                        isAnalyzing ? "Analizando..." : "Analizar (\(photoSlots.count)/3)",
+                        icon: "sparkles",
+                        fullWidth: true
+                    ) {
+                        Task { await runAnalysis() }
+                    }
+                    .disabled(photoSlots.isEmpty || isAnalyzing)
+                } else if step == 3 {
+                    SaviaButton("Programar seguimiento", icon: "calendar", fullWidth: true) {
+                        step = 4
+                    }
+                } else {
+                    SaviaButton("Guardar seguimiento", icon: "checkmark", fullWidth: true) {
+                        Task { await saveAndClose() }
+                    }
+                }
+            }
+            .padding(.horizontal, SaviaSpacing.lg)
+            .padding(.vertical, SaviaSpacing.sm)
+        }
+        .background(SaviaColor.bg)
+    }
+
+    private func makeSampleJPEG(tag: UInt8) -> Data {
+        Data([0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x04, 0x00, 0x00, 0xFF, 0xDA, 0x00, 0x02, tag, 0xFF, 0xD9])
+    }
+
+    private func runAnalysis() async {
+        isAnalyzing = true
+        defer { isAnalyzing = false }
+        errorMessage = nil
+        do {
+            let orderedPhotos = photoSlots.keys.sorted().compactMap { photoSlots[$0] }
+            let (result, sanitizedFirst) = try await store.diagnose(
+                plant: plant,
+                symptoms: Array(selectedSymptoms),
+                note: note,
+                rawPhotos: orderedPhotos
+            )
+            diagnosisResult = result
+            initialSanitizedPhoto = sanitizedFirst
+            followUpDays = result.suggestedFollowUpDays
+            applyWateringAdjustment = (result.suggestedIntervalDays != nil)
+            step = 3
+        } catch {
+            errorMessage = GardenStore.userMessage(for: error)
+        }
+    }
+
+    private func saveAndClose() async {
+        guard let result = diagnosisResult else { return }
+        do {
+            try await store.saveDiagnosis(
+                plantID: plant.id,
+                symptoms: Array(selectedSymptoms),
+                note: note.isEmpty ? nil : note,
+                initialPhotoData: initialSanitizedPhoto,
+                result: result,
+                applyWateringAdjustment: applyWateringAdjustment,
+                followUpDays: followUpDays
+            )
+            dismiss()
+        } catch {
+            errorMessage = GardenStore.userMessage(for: error)
+        }
+    }
+}

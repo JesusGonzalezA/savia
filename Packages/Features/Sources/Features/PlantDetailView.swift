@@ -12,6 +12,7 @@ struct PlantDetailView: View {
     @State private var careError: String?
     @State private var isLoadingCare = false
     @State private var showingEditSheet = false
+    @State private var showingDoctorSheet = false
     @State private var showingMoveDialog = false
     @State private var showingDeleteAlert = false
 
@@ -32,6 +33,7 @@ struct PlantDetailView: View {
                     headerSection(plant: plant, room: room)
                     wateringStatusSection(plant: plant)
                     careSection(plant: plant)
+                    healthHistorySection(plant: plant)
                     actionsSection(plant: plant)
                 }
                 .padding(SaviaSpacing.lg)
@@ -47,6 +49,11 @@ struct PlantDetailView: View {
         .sheet(isPresented: $showingEditSheet) {
             if let plant {
                 EditPlantSheet(store: store, plant: plant)
+            }
+        }
+        .sheet(isPresented: $showingDoctorSheet) {
+            if let plant {
+                DoctorFlowSheet(store: store, plant: plant)
             }
         }
         .confirmationDialog("Mover a otra estancia", isPresented: $showingMoveDialog, titleVisibility: .visible) {
@@ -202,8 +209,49 @@ struct PlantDetailView: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func healthHistorySection(plant: Plant) -> some View {
+        let records = store.diagnoses(for: plant.id)
+        return VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+            if !records.isEmpty {
+                Text("Historial de salud")
+                    .font(SaviaTypography.headline)
+                    .foregroundStyle(SaviaColor.text)
+
+                ForEach(records) { record in
+                    SaviaCard(isCompact: true) {
+                        HStack(spacing: SaviaSpacing.md) {
+                            VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                                Text(record.result.primaryHypothesis)
+                                    .font(SaviaTypography.bodyStrong)
+                                    .foregroundStyle(SaviaColor.text)
+                                Text(record.symptoms.map(\.title).joined(separator: " · "))
+                                    .font(SaviaTypography.subhead)
+                                    .foregroundStyle(SaviaColor.textMuted)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            SaviaBadge(
+                                record.isResolved ? "Resuelto" : "En seguimiento",
+                                tone: record.isResolved ? .primary : .warn
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private func actionsSection(plant: Plant) -> some View {
         VStack(spacing: SaviaSpacing.sm) {
+            SaviaButton("¿Qué le pasa?", icon: "stethoscope", fullWidth: true) {
+                showingDoctorSheet = true
+            }
+            if !store.isUITestMode && store.geminiSuffix == nil {
+                SaviaBanner(
+                    variant: .info,
+                    title: "Clave de Gemini necesaria",
+                    message: "Configura tu clave de Gemini en Ajustes para analizar síntomas y fotos con el doctor."
+                )
+            }
             SaviaButton("Editar planta", variant: .secondary, icon: "pencil", fullWidth: true) {
                 showingEditSheet = true
             }

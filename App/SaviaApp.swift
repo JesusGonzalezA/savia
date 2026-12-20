@@ -12,6 +12,7 @@ struct SaviaApp: App {
         let args = ProcessInfo.processInfo.arguments
         let isUITest = args.contains("UITEST_MODE")
         let isRainTest = args.contains("UITEST_RAIN_MODE")
+        let forceDueFollowUp = args.contains("UITEST_DUE_FOLLOWUP")
 
         let repository: any GardenRepository = {
             if isUITest {
@@ -29,6 +30,9 @@ struct SaviaApp: App {
         let careGuideProvider: any CareGuideProvider = isUITest
             ? FakeCareGuideProvider()
             : GeminiCareGuideProvider(secretStore: secretStore)
+        let plantDoctor: any PlantDoctor = isUITest
+            ? FakePlantDoctor()
+            : GeminiPlantDoctor(secretStore: secretStore)
         let weatherProvider: any WeatherProvider = {
             if isUITest {
                 return FakeWeatherProvider(
@@ -52,9 +56,11 @@ struct SaviaApp: App {
                 secretStore: secretStore,
                 plantIdentifier: plantIdentifier,
                 careGuideProvider: careGuideProvider,
+                plantDoctor: plantDoctor,
                 weatherProvider: weatherProvider,
                 notificationScheduler: notificationScheduler,
-                isUITestMode: isUITest
+                isUITestMode: isUITest,
+                forceDueFollowUp: forceDueFollowUp
             )
         )
     }

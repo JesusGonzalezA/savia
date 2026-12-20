@@ -4,6 +4,8 @@ import SwiftUI
 
 public struct TodayTabView: View {
     @Bindable private var store: GardenStore
+    @State private var reviewTarget: DiagnosisRecord?
+    @State private var doctorPlantTarget: Plant?
 
     public init(store: GardenStore) {
         self.store = store
@@ -15,6 +17,7 @@ public struct TodayTabView: View {
                 VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
                     if let house = store.house {
                         weatherCard(house: house)
+                        followUpsSection
                         wateringSections
                         adviceSection
                     } else {
@@ -29,6 +32,47 @@ public struct TodayTabView: View {
             }
             .background(SaviaColor.bg)
             .navigationTitle("Hoy")
+            .sheet(item: $reviewTarget) { record in
+                FollowUpReviewSheet(store: store, record: record) {
+                    doctorPlantTarget = store.plant(for: record.plantID)
+                }
+            }
+            .sheet(item: $doctorPlantTarget) { plant in
+                DoctorFlowSheet(store: store, plant: plant)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var followUpsSection: some View {
+        if !store.dueFollowUps.isEmpty {
+            VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                Text("Seguimientos pendientes")
+                    .font(SaviaTypography.headline)
+                    .foregroundStyle(SaviaColor.text)
+
+                ForEach(store.dueFollowUps) { record in
+                    let name = store.displayName(forPlantID: record.plantID)
+                    SaviaCard(isCompact: true) {
+                        HStack(spacing: SaviaSpacing.md) {
+                            VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                                Text(name)
+                                    .font(SaviaTypography.bodyStrong)
+                                    .foregroundStyle(SaviaColor.text)
+                                Text("Revisión de evolución pendiente")
+                                    .font(SaviaTypography.subhead)
+                                    .foregroundStyle(SaviaColor.textMuted)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            SaviaButton("Revisar", size: .compact, icon: "camera") {
+                                reviewTarget = record
+                            }
+                            .accessibilityLabel("Revisar seguimiento de \(name)")
+                        }
+                    }
+                }
+            }
         }
     }
 
