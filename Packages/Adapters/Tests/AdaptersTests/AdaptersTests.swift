@@ -1,6 +1,9 @@
 import Adapters
 import Domain
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Testing
 
 @Suite("@REQ-104 @REQ-080 Adaptador Open-Meteo y almacén de secretos")
