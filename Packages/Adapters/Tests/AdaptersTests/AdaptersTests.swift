@@ -62,6 +62,23 @@ struct AdaptersTests {
         await store.delete(for: .gemini)
         #expect(await store.read(for: .gemini) == nil)
     }
+
+    @Test("FakeLocationGeocoder resuelve ciudades, rechaza desconocidas y soporta modo sin conexión (@REQ-001)")
+    func fakeLocationGeocoderBehavior() async throws {
+        let geocoder = FakeLocationGeocoder()
+        let madridMatches = try await geocoder.search(query: "Calle de Alcalá 50, Madrid")
+        #expect(madridMatches.first?.displayTitle == "Madrid, España")
+        #expect(madridMatches.first?.zoneLabel == "Madrid")
+
+        await #expect(throws: LocationSearchError.notFound) {
+            try await geocoder.search(query: "Xyzzy 123")
+        }
+
+        let offlineGeocoder = FakeLocationGeocoder(isOffline: true)
+        await #expect(throws: LocationSearchError.offline) {
+            try await offlineGeocoder.search(query: "Madrid")
+        }
+    }
 }
 
 private actor StubHTTPClient: HTTPClient {

@@ -40,3 +40,64 @@ public struct FakeCareGuideProvider: CareGuideProvider {
         )
     }
 }
+
+/// Geocodificador determinista para desarrollo local y tests E2E sin red (@REQ-001).
+public struct FakeLocationGeocoder: LocationGeocoder {
+    public let isOffline: Bool
+
+    private static let catalog: [LocationSearchResult] = [
+        LocationSearchResult(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
+            displayTitle: "Madrid, España",
+            zoneLabel: "Madrid",
+            latitude: 40.41678,
+            longitude: -3.70379
+        ),
+        LocationSearchResult(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!,
+            displayTitle: "Valencia, España",
+            zoneLabel: "Valencia",
+            latitude: 39.46991,
+            longitude: -0.37629
+        ),
+        LocationSearchResult(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!,
+            displayTitle: "Barcelona, España",
+            zoneLabel: "Barcelona",
+            latitude: 41.38706,
+            longitude: 2.17000
+        ),
+        LocationSearchResult(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000004")!,
+            displayTitle: "Sevilla, España",
+            zoneLabel: "Sevilla",
+            latitude: 37.38283,
+            longitude: -5.97317
+        ),
+    ]
+
+    public init(isOffline: Bool = false) {
+        self.isOffline = isOffline
+    }
+
+    public func search(query: String) async throws -> [LocationSearchResult] {
+        if isOffline {
+            throw LocationSearchError.offline
+        }
+        let normalized = query
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        guard !normalized.isEmpty else {
+            throw LocationSearchError.notFound
+        }
+        let matches = Self.catalog.filter { item in
+            let city = item.zoneLabel.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            let title = item.displayTitle.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            return normalized.contains(city) || title.contains(normalized)
+        }
+        guard !matches.isEmpty else {
+            throw LocationSearchError.notFound
+        }
+        return matches
+    }
+}
