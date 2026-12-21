@@ -22,3 +22,9 @@ Característica: Ver las estancias de mi casa
     Cuando abro mi casa
     Entonces VoiceOver lee cada estancia como "Salón, interior, despejada, 3 plantas"
     Y ningún texto aparece cortado
+
+  Escenario: Añado una planta directamente desde una estancia
+    Dado que tengo la estancia "Salón" en mi casa
+    Cuando pulso "Añadir planta" en la tarjeta de "Salón"
+    Entonces se abre el formulario de añadir planta con "Salón" ya preseleccionada
+    Y al guardarla el contador de "Salón" se actualiza automáticamente

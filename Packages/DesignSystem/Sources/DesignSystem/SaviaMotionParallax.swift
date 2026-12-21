@@ -32,9 +32,15 @@ public final class SaviaMotionParallax {
             guard let self, let attitude = motion?.attitude else { return }
             let clampedX = max(-1.0, min(1.0, attitude.roll / 0.45))
             let clampedY = max(-1.0, min(1.0, (attitude.pitch - 0.55) / 0.45))
-            // Suavizado pasa-bajos para evitar vibración
-            self.offsetX += (clampedX - self.offsetX) * 0.14
-            self.offsetY += (clampedY - self.offsetY) * 0.14
+            // Suavizado pasa-bajos con zona muerta para no disparar renders innecesarios en reposo
+            let nextX = self.offsetX + (clampedX - self.offsetX) * 0.14
+            let nextY = self.offsetY + (clampedY - self.offsetY) * 0.14
+            if abs(nextX - self.offsetX) > 0.002 {
+                self.offsetX = nextX
+            }
+            if abs(nextY - self.offsetY) > 0.002 {
+                self.offsetY = nextY
+            }
         }
         #endif
     }

@@ -9,6 +9,7 @@ public enum TodayDisplayMode: String, CaseIterable, Sendable {
 
 public struct TodayTabView: View {
     @Bindable private var store: GardenStore
+    private let isActive: Bool
     @State private var displayMode: TodayDisplayMode = .today
     @State private var showingCreateHouse = false
     @State private var reviewTarget: DiagnosisRecord?
@@ -17,8 +18,17 @@ public struct TodayTabView: View {
     @State private var waterCelebrationTrigger = 0
     @State private var isCelebratingWater = false
 
-    public init(store: GardenStore) {
+    public init(store: GardenStore, isActive: Bool = true) {
         self.store = store
+        self.isActive = isActive
+    }
+
+    private var isHeroActive: Bool {
+        isActive
+            && !showingCreateHouse
+            && reviewTarget == nil
+            && doctorPlantTarget == nil
+            && moistureCheckTarget == nil
     }
 
     public var body: some View {
@@ -105,7 +115,8 @@ public struct TodayTabView: View {
                 maxTemperatureCelsius: 23,
                 humidityPercent: nil,
                 rainMillimeters: 0,
-                mascotMood: .happy
+                mascotMood: .happy,
+                isActive: isHeroActive
             )
             .zIndex(1)
 
@@ -247,7 +258,8 @@ public struct TodayTabView: View {
             humidityPercent: weather.relativeHumidityPercent.map { Int($0.rounded()) },
             rainMillimeters: weather.expectedRainMillimetersTomorrow,
             mascotMood: mood,
-            celebrationTrigger: waterCelebrationTrigger
+            celebrationTrigger: waterCelebrationTrigger,
+            isActive: isHeroActive
         )
     }
 

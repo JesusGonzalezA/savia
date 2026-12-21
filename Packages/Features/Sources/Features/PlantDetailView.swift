@@ -1,5 +1,6 @@
 import DesignSystem
 import Domain
+import Observation
 import SwiftUI
 
 struct PlantDetailView: View {
@@ -552,14 +553,76 @@ fileprivate func climateBadgeIcon(for option: ClimateExposure) -> String {
     }
 }
 
+/// Borrador aislado para apodo y especie: evita re-evaluar el resto del formulario
+/// de edición (cálculo de luz y chips) en cada pulsación del teclado.
+@MainActor
+@Observable
+private final class PlantIdentityDraft {
+    var nickname: String
+    var speciesText: String
+
+    init(nickname: String, speciesText: String) {
+        self.nickname = nickname
+        self.speciesText = speciesText
+    }
+}
+
+private struct PlantIdentityFieldsSection: View {
+    @Bindable var draft: PlantIdentityDraft
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+            VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                Text("Apodo")
+                    .font(SaviaTypography.bodyStrong)
+                    .foregroundStyle(SaviaColor.text)
+                TextField("Por ejemplo, Costilla", text: $draft.nickname)
+                    .font(SaviaTypography.body)
+                    .submitLabel(.done)
+                    .padding(SaviaSpacing.md)
+                    .frame(minHeight: SaviaTouchTarget.minSize)
+                    .background(
+                        SaviaColor.surface,
+                        in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                            .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+                    }
+                    .accessibilityLabel("Editar apodo")
+            }
+
+            VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                Text("Especie")
+                    .font(SaviaTypography.bodyStrong)
+                    .foregroundStyle(SaviaColor.text)
+                TextField("Nombre científico", text: $draft.speciesText)
+                    .font(SaviaTypography.body)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .padding(SaviaSpacing.md)
+                    .frame(minHeight: SaviaTouchTarget.minSize)
+                    .background(
+                        SaviaColor.surface,
+                        in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                            .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+                    }
+                    .accessibilityLabel("Editar especie")
+            }
+        }
+    }
+}
+
 private struct EditPlantSheet: View {
     let store: GardenStore
     let plant: Plant
 
     @Environment(\.dismiss) private var dismiss
 
-    @State private var nickname: String
-    @State private var speciesText: String
+    @State private var identityDraft: PlantIdentityDraft
     @State private var lightExposure: PlantLightExposure
     @State private var lightCalibration: LightCalibration
     @State private var climateExposure: ClimateExposure
@@ -570,8 +633,12 @@ private struct EditPlantSheet: View {
     init(store: GardenStore, plant: Plant) {
         self.store = store
         self.plant = plant
-        _nickname = State(initialValue: plant.nickname ?? "")
-        _speciesText = State(initialValue: plant.species.scientificName)
+        _identityDraft = State(
+            initialValue: PlantIdentityDraft(
+                nickname: plant.nickname ?? "",
+                speciesText: plant.species.scientificName
+            )
+        )
         _lightExposure = State(initialValue: plant.lightExposure)
         _lightCalibration = State(initialValue: plant.lightCalibration)
         _climateExposure = State(initialValue: plant.climateExposure)
@@ -592,43 +659,7 @@ private struct EditPlantSheet: View {
                             )
                         }
 
-                        VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                            Text("Apodo")
-                                .font(SaviaTypography.bodyStrong)
-                                .foregroundStyle(SaviaColor.text)
-                            TextField("Por ejemplo, Costilla", text: $nickname)
-                                .font(SaviaTypography.body)
-                                .padding(SaviaSpacing.md)
-                                .frame(minHeight: SaviaTouchTarget.minSize)
-                                .background(
-                                    SaviaColor.surface,
-                                    in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
-                                )
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
-                                        .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
-                                }
-                                .accessibilityLabel("Editar apodo")
-                        }
-
-                        VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                            Text("Especie")
-                                .font(SaviaTypography.bodyStrong)
-                                .foregroundStyle(SaviaColor.text)
-                            TextField("Nombre científico", text: $speciesText)
-                                .font(SaviaTypography.body)
-                                .padding(SaviaSpacing.md)
-                                .frame(minHeight: SaviaTouchTarget.minSize)
-                                .background(
-                                    SaviaColor.surface,
-                                    in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
-                                )
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
-                                        .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
-                                }
-                                .accessibilityLabel("Editar especie")
-                        }
+                        PlantIdentityFieldsSection(draft: identityDraft)
 
                         if let room = store.room(for: plant.roomID) {
                             let exposureOptions = PlantLightExposure.options(for: room.placement)
@@ -759,6 +790,7 @@ private struct EditPlantSheet: View {
     private func save() async {
         errorMessage = nil
         do {
+            let speciesText = identityDraft.speciesText
             let updatedSpecies = try Species(
                 scientificName: speciesText,
                 commonName: speciesText == plant.species.scientificName ? plant.species.commonName : nil
@@ -766,7 +798,7 @@ private struct EditPlantSheet: View {
             let updatedPlant = try Plant(
                 id: plant.id,
                 species: updatedSpecies,
-                nickname: nickname,
+                nickname: identityDraft.nickname,
                 roomID: plant.roomID,
                 photoData: plant.photoData,
                 lastWateredAt: plant.lastWateredAt,

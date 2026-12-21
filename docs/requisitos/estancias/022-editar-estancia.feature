@@ -22,7 +22,8 @@ Característica: Editar una estancia
 
   Escenario: Renombro la estancia
     Cuando renombro el "Salón" a "Salón comedor"
-    Entonces veo la estancia "Salón comedor" con la "Monstera deliciosa" dentro
+    Entonces el campo de nombre responde con fluidez al escribir sin bloquear la interfaz
+    Y veo la estancia "Salón comedor" con la "Monstera deliciosa" dentro
 
   Escenario: No puedo renombrarla con el nombre de otra estancia
     Dado que también tengo la estancia "Terraza"

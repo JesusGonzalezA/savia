@@ -16,6 +16,7 @@ public struct SaviaSproutMascot: View {
     private let mood: Mood
     private let size: CGFloat
     private let celebrationTrigger: Int
+    private let isActive: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hopOffset: CGFloat = 0
@@ -24,11 +25,13 @@ public struct SaviaSproutMascot: View {
     public init(
         mood: Mood = .happy,
         size: CGFloat = 96,
-        celebrationTrigger: Int = 0
+        celebrationTrigger: Int = 0,
+        isActive: Bool = true
     ) {
         self.mood = mood
         self.size = size
         self.celebrationTrigger = celebrationTrigger
+        self.isActive = isActive
     }
 
     private var assetName: String {
@@ -45,7 +48,7 @@ public struct SaviaSproutMascot: View {
     }
 
     private var isAnimationPaused: Bool {
-        reduceMotion || ProcessInfo.processInfo.arguments.contains("UITEST_MODE")
+        !isActive || reduceMotion || ProcessInfo.processInfo.arguments.contains("UITEST_MODE")
     }
 
     public var body: some View {

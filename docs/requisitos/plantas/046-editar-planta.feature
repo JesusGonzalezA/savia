@@ -11,7 +11,8 @@ Característica: Editar una planta
 
   Escenario: Cambio el apodo
     Cuando cambio el apodo de "Monsti" a "Costilla"
-    Entonces veo la planta "Costilla" en el "Salón"
+    Entonces el campo de apodo responde con fluidez al escribir sin bloquear la interfaz
+    Y veo la planta "Costilla" en el "Salón"
 
   Escenario: Cambio la foto principal
     Cuando cambio la foto de "Monsti" por una nueva de la cámara

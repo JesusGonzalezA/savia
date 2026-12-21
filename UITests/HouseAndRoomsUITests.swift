@@ -119,14 +119,33 @@ final class HouseAndRoomsUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["Terraza, exterior, despejada, 0 plantas"].waitForExistence(timeout: 5))
 
-        // @REQ-022 Editar estancia
-        app.buttons["Salón, interior, despejada, 0 plantas"].tap()
+        // @REQ-024 Añadir planta directamente desde una estancia con la estancia preseleccionada
+        let addFromRoomButton = app.buttons["Añadir planta en Salón"]
+        XCTAssertTrue(addFromRoomButton.waitForExistence(timeout: 5))
+        addFromRoomButton.tap()
+        XCTAssertTrue(app.buttons["Escribir especie a mano"].waitForExistence(timeout: 5))
+        app.buttons["Escribir especie a mano"].tap()
+        let speciesChip = app.buttons["Monstera deliciosa (Costilla de Adán)"]
+        XCTAssertTrue(speciesChip.waitForExistence(timeout: 5))
+        speciesChip.tap()
+        app.buttons["Guardar planta"].tap()
+        XCTAssertTrue(app.buttons["Salón, interior, despejada, 1 planta"].waitForExistence(timeout: 5))
+
+        // @REQ-022 Editar estancia (renombrar + despeje)
+        app.buttons["Salón, interior, despejada, 1 planta"].tap()
+        let editRoomName = app.textFields["Nombre de la estancia"]
+        XCTAssertTrue(editRoomName.waitForExistence(timeout: 5))
+        editRoomName.tap()
+        if let existing = editRoomName.value as? String {
+            editRoomName.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count))
+        }
+        editRoomName.typeText("Salón comedor\n")
         let courtyardOption = app.buttons["Despeje del cielo: Patio interior o toldo. Patio interior, toldo fijo o muy poca vista del cielo"]
         XCTAssertTrue(courtyardOption.waitForExistence(timeout: 5))
         courtyardOption.tap()
         app.buttons["Guardar cambios"].tap()
 
-        XCTAssertTrue(app.buttons["Salón, interior, patio interior o toldo, 0 plantas"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Salón comedor, interior, patio interior o toldo, 1 planta"].waitForExistence(timeout: 5))
 
         // @REQ-023 Borrar estancia vacía
         app.buttons["Terraza, exterior, despejada, 0 plantas"].tap()

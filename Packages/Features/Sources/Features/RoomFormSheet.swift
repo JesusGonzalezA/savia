@@ -1,6 +1,44 @@
 import DesignSystem
 import Domain
+import Observation
 import SwiftUI
+
+/// Borrador aislado para el nombre de la estancia: evita re-evaluar todo el formulario
+/// (cálculo de luz, tarjetas y chips) en cada pulsación del teclado.
+@MainActor
+@Observable
+private final class RoomNameDraft {
+    var name: String
+    init(name: String) {
+        self.name = name
+    }
+}
+
+private struct RoomNameFieldSection: View {
+    @Bindable var draft: RoomNameDraft
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+            Text("Nombre de la estancia")
+                .font(SaviaTypography.bodyStrong)
+                .foregroundStyle(SaviaColor.text)
+            TextField("Por ejemplo, Salón o Terraza", text: $draft.name)
+                .font(SaviaTypography.body)
+                .submitLabel(.done)
+                .padding(SaviaSpacing.md)
+                .frame(minHeight: SaviaTouchTarget.minSize)
+                .background(
+                    SaviaColor.surface,
+                    in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                        .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+                }
+                .accessibilityLabel("Nombre de la estancia")
+        }
+    }
+}
 
 struct RoomFormSheet: View {
     let store: GardenStore
@@ -8,7 +46,7 @@ struct RoomFormSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    @State private var name: String
+    @State private var nameDraft: RoomNameDraft
     @State private var placement: RoomPlacement
     @State private var skyObstruction: SkyObstruction
     @State private var orientation: Orientation
@@ -27,11 +65,12 @@ struct RoomFormSheet: View {
     @State private var perceivedHumidity: PerceivedHumidity
     @State private var errorMessage: String?
     @State private var showingDeleteDialog = false
+    @State private var showingAddPlant = false
 
     init(store: GardenStore, existingRoom: Room?) {
         self.store = store
         self.existingRoom = existingRoom
-        _name = State(initialValue: existingRoom?.name ?? "")
+        _nameDraft = State(initialValue: RoomNameDraft(name: existingRoom?.name ?? ""))
         _placement = State(initialValue: existingRoom?.placement ?? .indoor)
         _skyObstruction = State(initialValue: existingRoom?.skyObstruction ?? .streetOrBuildings)
         _orientation = State(initialValue: existingRoom?.orientation ?? .unknown)
@@ -60,7 +99,33 @@ struct RoomFormSheet: View {
                             )
                         }
 
-                        nameSection
+                        RoomNameFieldSection(draft: nameDraft)
+
+                        if let existingRoom {
+                            let count = store.plantCount(in: existingRoom.id)
+                            let subtitle = count == 0
+                                ? "Aún no hay plantas en esta estancia"
+                                : (count == 1 ? "1 planta en esta estancia" : "\(count) plantas en esta estancia")
+                            SaviaCard(isCompact: true) {
+                                HStack(spacing: SaviaSpacing.md) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Plantas aquí")
+                                            .font(SaviaTypography.bodyStrong)
+                                            .foregroundStyle(SaviaColor.text)
+                                        Text(subtitle)
+                                            .font(SaviaTypography.caption)
+                                            .foregroundStyle(SaviaColor.textMuted)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    SaviaButton("Añadir planta", variant: .secondary, size: .compact, icon: "plus") {
+                                        showingAddPlant = true
+                                    }
+                                    .accessibilityLabel("Añadir planta en \(existingRoom.name)")
+                                }
+                            }
+                        }
+
                         placementSection
                         orientationSection
                         skyObstructionSection
@@ -113,6 +178,11 @@ struct RoomFormSheet: View {
                     Button("Cancelar") { dismiss() }
                 }
             }
+            .sheet(isPresented: $showingAddPlant) {
+                if let existingRoom {
+                    AddPlantSheet(store: store, defaultRoomID: existingRoom.id)
+                }
+            }
             .confirmationDialog(
                 deleteDialogTitle,
                 isPresented: $showingDeleteDialog,
@@ -140,28 +210,6 @@ struct RoomFormSheet: View {
             } message: {
                 Text(deleteDialogMessage)
             }
-        }
-    }
-
-    private var nameSection: some View {
-        VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-            Text("Nombre de la estancia")
-                .font(SaviaTypography.bodyStrong)
-                .foregroundStyle(SaviaColor.text)
-            TextField("Por ejemplo, Salón o Terraza", text: $name)
-                .font(SaviaTypography.body)
-                .submitLabel(.done)
-                .padding(SaviaSpacing.md)
-                .frame(minHeight: SaviaTouchTarget.minSize)
-                .background(
-                    SaviaColor.surface,
-                    in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
-                        .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
-                }
-                .accessibilityLabel("Nombre de la estancia")
         }
     }
 
@@ -499,7 +547,7 @@ struct RoomFormSheet: View {
         do {
             let room = try Room(
                 id: existingRoom?.id ?? UUID(),
-                name: name,
+                name: nameDraft.name,
                 placement: placement,
                 orientation: orientation,
                 skyObstruction: skyObstruction,

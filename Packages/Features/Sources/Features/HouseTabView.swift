@@ -11,6 +11,7 @@ public struct HouseTabView: View {
     @State private var showingDeleteHouseAlert = false
     @State private var showingCreateRoom = false
     @State private var roomToEdit: Room?
+    @State private var roomForNewPlant: Room?
 
     public init(store: GardenStore, embedsNavigationStack: Bool = true) {
         self.store = store
@@ -63,6 +64,9 @@ public struct HouseTabView: View {
         }
         .sheet(item: $roomToEdit) { room in
             RoomFormSheet(store: store, existingRoom: room)
+        }
+        .sheet(item: $roomForNewPlant) { room in
+            AddPlantSheet(store: store, defaultRoomID: room.id)
         }
         .alert(
             "¿Borrar \(store.house?.name ?? "tu casa")?",
@@ -152,61 +156,84 @@ public struct HouseTabView: View {
         let count = roomPlants.count
         let plantLabel = count == 1 ? "1 planta" : "\(count) plantas"
 
-        return Button {
-            roomToEdit = room
-        } label: {
-            SaviaCard {
-                VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                    HStack(alignment: .center, spacing: SaviaSpacing.md) {
-                        VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
-                            Text("\(room.name) · \(plantLabel)")
-                                .font(SaviaTypography.bodyStrong)
-                                .foregroundStyle(SaviaColor.text)
-                            Text(room.summaryText)
-                                .font(SaviaTypography.subhead)
-                                .foregroundStyle(SaviaColor.textMuted)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        Image(systemName: "chevron.right")
-                            .font(SaviaTypography.caption)
-                            .foregroundStyle(SaviaColor.textMuted)
-                            .accessibilityHidden(true)
-                    }
-
-                    if !roomPlants.isEmpty {
-                        HStack(spacing: SaviaSpacing.xs) {
-                            ForEach(Array(roomPlants.prefix(4))) { plant in
-                                SaviaBotanicalSpecimenArt(
-                                    scientificName: plant.species.scientificName,
-                                    photoData: plant.photoData,
-                                    size: 38,
-                                    isDiscovered: true
-                                )
-                            }
-                            if roomPlants.count > 4 {
-                                Text("+\(roomPlants.count - 4)")
-                                    .font(SaviaTypography.caption)
+        return SaviaCard {
+            VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                Button {
+                    roomToEdit = room
+                } label: {
+                    VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                        HStack(alignment: .center, spacing: SaviaSpacing.md) {
+                            VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                                Text("\(room.name) · \(plantLabel)")
+                                    .font(SaviaTypography.bodyStrong)
+                                    .foregroundStyle(SaviaColor.text)
+                                Text(room.summaryText)
+                                    .font(SaviaTypography.subhead)
                                     .foregroundStyle(SaviaColor.textMuted)
-                                    .padding(.leading, 4)
                             }
-                            Spacer()
-                        }
-                    }
+                            .frame(maxWidth: .infinity, alignment: .leading)
 
-                    FlowChipRow(
-                        room: room,
-                        baselineLight: store.baselineLight(for: room),
-                        shadingParentName: room.shadedByRoomID.flatMap { store.room(for: $0)?.name }
-                    )
+                            Image(systemName: "chevron.right")
+                                .font(SaviaTypography.caption)
+                                .foregroundStyle(SaviaColor.textMuted)
+                                .accessibilityHidden(true)
+                        }
+
+                        if !roomPlants.isEmpty {
+                            HStack(spacing: SaviaSpacing.xs) {
+                                ForEach(Array(roomPlants.prefix(4))) { plant in
+                                    SaviaBotanicalSpecimenArt(
+                                        scientificName: plant.species.scientificName,
+                                        photoData: plant.photoData,
+                                        size: 38,
+                                        isDiscovered: true
+                                    )
+                                }
+                                if roomPlants.count > 4 {
+                                    Text("+\(roomPlants.count - 4)")
+                                        .font(SaviaTypography.caption)
+                                        .foregroundStyle(SaviaColor.textMuted)
+                                        .padding(.leading, 4)
+                                }
+                                Spacer()
+                            }
+                        }
+
+                        FlowChipRow(
+                            room: room,
+                            baselineLight: store.baselineLight(for: room),
+                            shadingParentName: room.shadedByRoomID.flatMap { store.room(for: $0)?.name }
+                        )
+                    }
+                    .contentShape(Rectangle())
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(room.name), \(room.placement.displayName.lowercased()), \(room.skyObstruction.displayName.lowercased()), \(plantLabel)")
+                    .accessibilityHint("Pulsa para editar esta estancia")
                 }
+                .buttonStyle(.plain)
+
+                Divider()
+
+                Button {
+                    roomForNewPlant = room
+                } label: {
+                    HStack(spacing: SaviaSpacing.xs) {
+                        Image(systemName: "plus.circle.fill")
+                            .font(SaviaTypography.bodyStrong)
+                            .foregroundStyle(SaviaColor.primary)
+                            .accessibilityHidden(true)
+                        Text("Añadir planta en \(room.name)")
+                            .font(SaviaTypography.bodyStrong)
+                            .foregroundStyle(SaviaColor.primary)
+                        Spacer()
+                    }
+                    .frame(minHeight: SaviaTouchTarget.minSize)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Añadir planta en \(room.name)")
             }
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(room.name), \(room.placement.displayName.lowercased()), \(room.skyObstruction.displayName.lowercased()), \(plantLabel)")
-            .accessibilityHint("Pulsa para editar esta estancia")
         }
-        .buttonStyle(.plain)
     }
 
     private var deleteHouseMessage: String {

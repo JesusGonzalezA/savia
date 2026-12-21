@@ -24,6 +24,7 @@ public struct SaviaSkyHero: View {
     public let rainMillimeters: Double
     public let mascotMood: SaviaSproutMascot.Mood
     public let celebrationTrigger: Int
+    public let isActive: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var parallax = SaviaMotionParallax()
@@ -47,7 +48,8 @@ public struct SaviaSkyHero: View {
         humidityPercent: Int?,
         rainMillimeters: Double,
         mascotMood: SaviaSproutMascot.Mood,
-        celebrationTrigger: Int = 0
+        celebrationTrigger: Int = 0,
+        isActive: Bool = true
     ) {
         self.zoneLabel = zoneLabel
         self.greeting = greeting
@@ -68,6 +70,7 @@ public struct SaviaSkyHero: View {
         self.rainMillimeters = rainMillimeters
         self.mascotMood = mascotMood
         self.celebrationTrigger = celebrationTrigger
+        self.isActive = isActive
     }
 
     private var seasonAssetName: String {
@@ -80,7 +83,7 @@ public struct SaviaSkyHero: View {
     }
 
     private var isAnimationPaused: Bool {
-        reduceMotion || ProcessInfo.processInfo.arguments.contains("UITEST_MODE")
+        !isActive || reduceMotion || ProcessInfo.processInfo.arguments.contains("UITEST_MODE")
     }
 
     public var body: some View {
@@ -205,7 +208,8 @@ public struct SaviaSkyHero: View {
                     SaviaSproutMascot(
                         mood: mascotMood,
                         size: 112,
-                        celebrationTrigger: celebrationTrigger
+                        celebrationTrigger: celebrationTrigger,
+                        isActive: isActive
                     )
                     .offset(x: -10 + CGFloat(parallax.offsetX * 14), y: 2)
                 }
@@ -220,6 +224,13 @@ public struct SaviaSkyHero: View {
         .accessibilityLabel(accessibilitySummary)
         .onAppear {
             parallax.start(enabled: !isAnimationPaused)
+        }
+        .onChange(of: isActive) { _, active in
+            if active && !reduceMotion && !ProcessInfo.processInfo.arguments.contains("UITEST_MODE") {
+                parallax.start(enabled: true)
+            } else {
+                parallax.stop()
+            }
         }
         .onDisappear {
             parallax.stop()

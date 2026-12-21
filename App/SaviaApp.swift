@@ -119,7 +119,7 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            TodayTabView(store: store)
+            TodayTabView(store: store, isActive: selectedTab == "hoy")
                 .tag("hoy")
 
             GardenTabView(store: store)
