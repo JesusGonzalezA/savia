@@ -26,13 +26,9 @@ struct AddPlantSheet: View {
 
     #if os(iOS)
     @State private var pickerItem: PhotosPickerItem?
+    @State private var showingCamera = false
+    @State private var cameraNotice: String?
     #endif
-
-    private static let knownSpecies: [Species] = [
-        try! Species(scientificName: "Monstera deliciosa", commonName: "Costilla de Adán"),
-        try! Species(scientificName: "Salvia rosmarinus", commonName: "Romero"),
-        try! Species(scientificName: "Epipremnum aureum", commonName: "Potus"),
-    ]
 
     init(store: GardenStore, defaultRoomID: UUID?) {
         self.store = store
@@ -96,6 +92,12 @@ struct AddPlantSheet: View {
                 guard let newItem else { return }
                 Task { await loadPickedPhoto(newItem) }
             }
+            .fullScreenCover(isPresented: $showingCamera) {
+                CameraPickerView { capturedJPEG in
+                    Task { await runIdentification(rawData: capturedJPEG) }
+                }
+                .ignoresSafeArea()
+            }
             #endif
         }
     }
@@ -106,7 +108,29 @@ struct AddPlantSheet: View {
                 .font(SaviaTypography.bodyStrong)
                 .foregroundStyle(SaviaColor.text)
 
+            if let photoData {
+                PlantScannerPreview(photoData: photoData, isScanning: isIdentifying)
+            }
+
             #if os(iOS)
+            if let cameraNotice {
+                SaviaBanner(
+                    variant: .warning,
+                    title: "Cámara no disponible",
+                    message: cameraNotice,
+                    icon: "camera.badge.ellipsis"
+                )
+            }
+
+            SaviaButton(
+                "Hacer foto con la cámara",
+                icon: "camera.fill",
+                fullWidth: true
+            ) {
+                openCamera()
+            }
+            .disabled(isIdentifying)
+
             PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
                 HStack(spacing: SaviaSpacing.sm) {
                     Image(systemName: "photo.on.rectangle")
@@ -122,17 +146,20 @@ struct AddPlantSheet: View {
                         .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
                 }
             }
+            .disabled(isIdentifying)
             #endif
 
-            SaviaButton(
-                isIdentifying ? "Identificando..." : "Identificar con foto de muestra",
-                variant: .secondary,
-                icon: "camera.fill",
-                fullWidth: true
-            ) {
-                Task { await identifyWithSamplePhoto() }
+            if store.isUITestMode {
+                SaviaButton(
+                    isIdentifying ? "Identificando..." : "Identificar con foto de muestra",
+                    variant: .secondary,
+                    icon: "camera.fill",
+                    fullWidth: true
+                ) {
+                    Task { await identifyWithSamplePhoto() }
+                }
+                .disabled(isIdentifying)
             }
-            .disabled(isIdentifying)
 
             if let result = identificationResult {
                 identificationResultsView(result)
@@ -247,14 +274,17 @@ struct AddPlantSheet: View {
                     }
                     .accessibilityLabel("Nombre de la especie")
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: SaviaSpacing.xs) {
-                        ForEach(Self.knownSpecies, id: \.scientificName) { suggestion in
-                            let label = suggestion.commonName.map { "\(suggestion.scientificName) (\($0))" } ?? suggestion.scientificName
-                            SaviaChip(label, isSelected: selectedSpecies == suggestion) {
-                                selectedSpecies = suggestion
-                                manualSpeciesText = suggestion.commonName ?? suggestion.scientificName
-                                errorMessage = nil
+                let suggestions = LocalPlantCatalog.searchSpecies(manualSpeciesText, limit: 8)
+                if !suggestions.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: SaviaSpacing.xs) {
+                            ForEach(suggestions, id: \.scientificName) { suggestion in
+                                let label = suggestion.commonName.map { "\(suggestion.scientificName) (\($0))" } ?? suggestion.scientificName
+                                SaviaChip(label, isSelected: selectedSpecies == suggestion) {
+                                    selectedSpecies = suggestion
+                                    manualSpeciesText = suggestion.commonName ?? suggestion.scientificName
+                                    errorMessage = nil
+                                }
                             }
                         }
                     }
@@ -262,9 +292,9 @@ struct AddPlantSheet: View {
 
                 if !manualSpeciesText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isKnownManualSpecies {
                     SaviaBanner(
-                        variant: .warning,
-                        title: "Especie no reconocida",
-                        message: "No conocemos esta especie, así que no podremos darte consejos de cuidado"
+                        variant: .info,
+                        title: "Especie fuera del catálogo local",
+                        message: "Si tienes configurada tu clave de Gemini, prepararemos su ficha y la guardaremos en este iPhone."
                     )
                 }
             }
@@ -407,14 +437,7 @@ struct AddPlantSheet: View {
     }
 
     private var isKnownManualSpecies: Bool {
-        let query = manualSpeciesText
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-        return Self.knownSpecies.contains { sp in
-            let sci = sp.scientificName.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-            let com = (sp.commonName ?? "").folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-            return sci == query || com == query
-        }
+        LocalPlantCatalog.entry(for: manualSpeciesText) != nil
     }
 
     private func identifyWithSamplePhoto() async {
@@ -424,20 +447,36 @@ struct AddPlantSheet: View {
     }
 
     #if os(iOS)
+    private func openCamera() {
+        cameraNotice = nil
+        switch CameraAvailability.status() {
+        case .available:
+            showingCamera = true
+        case .denied:
+            cameraNotice = "Activa el permiso de cámara para Savia en los Ajustes del iPhone o elige una foto de tu galería."
+        case .unavailable:
+            cameraNotice = "Este dispositivo no tiene cámara disponible. Elige una foto de tu galería."
+        }
+    }
+
     private func loadPickedPhoto(_ item: PhotosPickerItem) async {
         if let data = try? await item.loadTransferable(type: Data.self) {
-            await runIdentification(rawData: data)
+            let normalized = PhotoNormalizer.normalizeToJPEG(data)
+            await runIdentification(rawData: normalized)
         }
+        pickerItem = nil
     }
     #endif
 
     private func runIdentification(rawData: Data) async {
+        let normalized = PhotoNormalizer.normalizeToJPEG(rawData)
+        photoData = normalized
         isIdentifying = true
         defer { isIdentifying = false }
         errorMessage = nil
-        photoData = rawData
+        identificationResult = nil
         do {
-            let result = try await store.identifyPlant(rawJPEGData: rawData)
+            let result = try await store.identifyPlant(rawJPEGData: normalized)
             identificationResult = result
             if !result.isLowConfidence {
                 selectedSpecies = result.candidates.first?.species

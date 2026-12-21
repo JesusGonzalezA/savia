@@ -24,6 +24,8 @@ public struct DoctorFlowSheet: View {
     @State private var followUpDays = 5
     #if os(iOS)
     @State private var galleryItem: PhotosPickerItem?
+    @State private var showingCamera = false
+    @State private var cameraNotice: String?
     #endif
 
     private let slotDefinitions: [(index: Int, title: String, hint: String, optional: Bool)] = [
@@ -85,15 +87,16 @@ public struct DoctorFlowSheet: View {
                 guard let newItem else { return }
                 Task {
                     if let data = try? await newItem.loadTransferable(type: Data.self) {
-                        if let nextEmpty = slotDefinitions.first(where: { photoSlots[$0.index] == nil })?.index {
-                            photoSlots[nextEmpty] = data
-                        } else {
-                            photoSlots[0] = data
-                        }
-                        errorMessage = nil
+                        assignPhoto(PhotoNormalizer.normalizeToJPEG(data))
                     }
                     galleryItem = nil
                 }
+            }
+            .fullScreenCover(isPresented: $showingCamera) {
+                CameraPickerView { capturedJPEG in
+                    assignPhoto(capturedJPEG)
+                }
+                .ignoresSafeArea()
             }
             #endif
         }
@@ -175,7 +178,28 @@ public struct DoctorFlowSheet: View {
             )
 
             #if os(iOS)
+            if let cameraNotice {
+                SaviaBanner(
+                    variant: .warning,
+                    title: "Cámara no disponible",
+                    message: cameraNotice,
+                    icon: "camera.badge.ellipsis"
+                )
+            }
+
             if photoSlots.count < 3 {
+                SaviaButton("Hacer foto con la cámara", icon: "camera.fill", fullWidth: true) {
+                    cameraNotice = nil
+                    switch CameraAvailability.status() {
+                    case .available:
+                        showingCamera = true
+                    case .denied:
+                        cameraNotice = "Activa el permiso de cámara para Savia en los Ajustes del iPhone o elige una foto de galería."
+                    case .unavailable:
+                        cameraNotice = "Este dispositivo no tiene cámara disponible. Elige una foto de galería."
+                    }
+                }
+
                 PhotosPicker(selection: $galleryItem, matching: .images, photoLibrary: .shared()) {
                     HStack(spacing: SaviaSpacing.sm) {
                         Image(systemName: "photo.on.rectangle")
@@ -389,6 +413,15 @@ public struct DoctorFlowSheet: View {
             .padding(.vertical, SaviaSpacing.sm)
         }
         .background(SaviaColor.bg)
+    }
+
+    private func assignPhoto(_ data: Data) {
+        if let nextEmpty = slotDefinitions.first(where: { photoSlots[$0.index] == nil })?.index {
+            photoSlots[nextEmpty] = data
+        } else {
+            photoSlots[0] = data
+        }
+        errorMessage = nil
     }
 
     private func makeSampleJPEG(tag: UInt8) -> Data {

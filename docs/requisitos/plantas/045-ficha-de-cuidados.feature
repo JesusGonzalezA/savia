@@ -1,51 +1,48 @@
 # language: es
 # Issue: #18
 @REQ-045 @plantas @e2e @milestone-M3
-Característica: Ficha de cuidados de la especie
+Característica: Ficha de cuidados de la especie con base de datos local
   Como dueño de plantas
-  Quiero ver qué necesita mi planta según su especie
-  Para cuidarla bien desde el primer día
+  Quiero ver qué necesita mi planta al instante y sin pagar por llamadas repetidas a la IA
+  Para cuidarla bien desde el primer día incluso sin conexión
 
   Antecedentes:
-    Dado que tengo configurada la clave de consejos
-    Y que tengo una "Monstera deliciosa" en el "Salón"
+    Dado que tengo una "Monstera deliciosa" en el "Salón"
 
-  Escenario: Veo la ficha de cuidados de mi planta
+  Escenario: Veo la ficha de una especie común desde la base de datos local sin usar IA
     Cuando abro la ficha de la "Monstera deliciosa"
-    Entonces veo sus cuidados recomendados:
+    Entonces veo sus cuidados recomendados al instante:
       | Tema         | Ejemplo de contenido                                      |
-      | Luz          | Mucha luz sin sol directo                                 |
-      | Riego        | Cuando los primeros 3 cm de tierra estén secos            |
-      | Humedad      | Le gusta el ambiente húmedo                               |
-      | Temperatura  | Entre 18 y 27 °C. No soporta menos de 10 °C               |
+      | Luz          | Luz indirecta brillante                                   |
       | Toxicidad    | Tóxica para gatos y perros                                |
-    Y veo una nota que indica que los consejos los ha generado una IA y pueden contener errores
+    Y veo la nota "Ficha botánica local de Savia (sin consumo de IA)."
+    Y no se realiza ninguna llamada a Gemini
+
+  Escenario: Una especie no incluida en el catálogo se consulta en Gemini y se guarda localmente
+    Dado que tengo configurada la clave de Gemini
+    Y que añado una especie rara que no está en la base de datos local
+    Cuando abro su ficha por primera vez
+    Entonces se consulta a Gemini y la ficha se guarda en la base de datos local de este iPhone
+    Y la próxima vez que la abra se carga sin volver a llamar a Gemini
 
   Escenario: La ficha avisa si la estancia no encaja con la especie
-    Dado que el "Salón" tiene poca luz
+    Dado que el "Salón" tiene poca luz calculada
     Cuando abro la ficha de la "Monstera deliciosa"
-    Entonces veo el aviso "Esta especie necesita más luz de la que tiene el Salón"
+    Entonces veo el aviso "Esta especie necesita más luz"
 
-  Escenario: La ficha se guarda y se puede consultar sin conexión
-    Dado que ya abrí una vez la ficha de la "Monstera deliciosa"
+  Escenario: La ficha guardada se puede consultar sin conexión
+    Dado que ya abrí una vez la ficha de una especie guardada en caché
     Y que ahora no tengo conexión a internet
-    Cuando abro la ficha de la "Monstera deliciosa"
+    Cuando abro su ficha
     Entonces veo los mismos cuidados recomendados
 
-  Escenario: Sin conexión la primera vez, la ficha se prepara más tarde
-    Dado que nunca he abierto la ficha de la "Monstera deliciosa"
-    Y que no tengo conexión a internet
-    Cuando abro la ficha de la "Monstera deliciosa"
-    Entonces veo el mensaje "Prepararemos la ficha cuando tengas conexión"
-    Y el resto de datos de la planta se ven con normalidad
-
-  Escenario: El servicio de consejos falla
-    Dado que el servicio de consejos no está disponible
-    Cuando abro por primera vez la ficha de la "Monstera deliciosa"
-    Entonces veo el aviso "No hemos podido preparar la ficha. Inténtalo más tarde"
+  Escenario: Si Gemini falla al consultar una especie rara, explica qué ha fallado
+    Dado que Gemini no está disponible o la clave no es válida
+    Cuando abro por primera vez la ficha de una especie que no está en el catálogo local
+    Entonces veo un aviso nombrando a Gemini y el motivo concreto del error
     Y puedo reintentarlo
 
   Escenario: Las plantas de la misma especie comparten ficha
-    Dado que ya tengo la ficha de la "Monstera deliciosa"
-    Cuando añado otra "Monstera deliciosa" en el "Dormitorio"
+    Dado que ya tengo la ficha de una especie en el catálogo o en caché local
+    Cuando añado otra planta de la misma especie en el "Dormitorio"
     Entonces su ficha aparece al momento sin volver a prepararla

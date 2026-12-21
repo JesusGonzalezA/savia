@@ -29,6 +29,7 @@ public final class GardenStore {
     private let currentLocationProvider: any CurrentLocationProvider
     private let headingProvider: any HeadingProvider
     private let secretStore: any SecretStore
+    private let aiKeyValidator: any AIKeyValidator
     private let plantIdentifier: any PlantIdentifier
     private let careGuideProvider: any CareGuideProvider
     private let plantDoctor: any PlantDoctor
@@ -43,6 +44,7 @@ public final class GardenStore {
         currentLocationProvider: any CurrentLocationProvider,
         headingProvider: any HeadingProvider = FakeHeadingProvider(),
         secretStore: any SecretStore,
+        aiKeyValidator: any AIKeyValidator = FakeAIKeyValidator(),
         plantIdentifier: any PlantIdentifier,
         careGuideProvider: any CareGuideProvider,
         plantDoctor: any PlantDoctor,
@@ -57,6 +59,7 @@ public final class GardenStore {
         self.currentLocationProvider = currentLocationProvider
         self.headingProvider = headingProvider
         self.secretStore = secretStore
+        self.aiKeyValidator = aiKeyValidator
         self.plantIdentifier = plantIdentifier
         self.careGuideProvider = careGuideProvider
         self.plantDoctor = plantDoctor
@@ -479,20 +482,62 @@ public final class GardenStore {
         return try await plantIdentifier.identify(photo: sanitized)
     }
 
+    public func wateringSchedule(days: Int = 90, now: Date = .now) -> [Date: [ScheduledWateringEvent]] {
+        let currentWeather = weather ?? DailyWeatherSummary(
+            temperatureCelsius: 14,
+            expectedRainMillimetersTomorrow: 0,
+            evapotranspirationMillimeters: 2.5
+        )
+        let latitude = house?.location.latitude ?? 40.42
+        return WateringEngine.upcomingSchedule(
+            plants: plants,
+            rooms: rooms,
+            weather: currentWeather,
+            from: now,
+            days: days,
+            latitude: latitude
+        )
+    }
+
     public func careGuide(for scientificName: String) async throws -> CareGuide {
         let cleaned = scientificName.trimmingCharacters(in: .whitespacesAndNewlines)
         let key = cleaned.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
         if let cached = careGuideCache[key] {
             return cached
         }
-        let guide = try await careGuideProvider.careGuide(forScientificName: cleaned)
+        // 1. Base de datos local de especies comunes (instantáneo y 0 llamadas IA).
+        if let local = LocalPlantCatalog.careGuide(for: cleaned) {
+            careGuideCache[key] = local
+            return local
+        }
+        // 2. Caché persistente local (SwiftData).
+        if let persisted = await repository.fetchCareGuide(forScientificName: cleaned) {
+            careGuideCache[key] = persisted
+            return persisted
+        }
+        // 3. Gemini solo para especies desconocidas, guardando el resultado en caché persistente.
+        var guide = try await careGuideProvider.careGuide(forScientificName: cleaned)
+        guide.source = .cachedAI
+        try? await repository.saveCareGuide(guide)
         careGuideCache[key] = guide
         return guide
     }
 
     public func saveSecret(_ value: String, for key: SecretKey) async throws {
-        try await secretStore.save(value, for: key)
+        let cleaned = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else {
+            throw SecretStoreError.emptyValue
+        }
+        try await aiKeyValidator.validate(cleaned, for: key)
+        try await secretStore.save(cleaned, for: key)
         await load()
+    }
+
+    public func validateSavedSecret(for key: SecretKey) async throws {
+        guard let value = await secretStore.read(for: key), !value.isEmpty else {
+            throw AIProviderError.missingAPIKey(key)
+        }
+        try await aiKeyValidator.validate(value, for: key)
     }
 
     public func deleteSecret(for key: SecretKey) async {
@@ -550,11 +595,32 @@ public final class GardenStore {
         }
         if let aiError = error as? AIProviderError {
             return switch aiError {
-            case .missingAPIKey(.plantNet): "Para identificar plantas necesitas una clave de Pl@ntNet"
-            case .missingAPIKey(.gemini): "Para usar el doctor o ver los cuidados necesitas una clave de Gemini"
-            case .httpStatus: "El servicio no está disponible ahora mismo. Inténtalo más tarde"
-            case .invalidResponse: "No hemos podido preparar el análisis. Inténtalo más tarde"
-            case .noCandidates: "No reconocemos esta planta. Prueba con otra foto o escribe la especie"
+            case .missingAPIKey(.plantNet):
+                "Para identificar plantas configura tu clave de Pl@ntNet en Ajustes."
+            case .missingAPIKey(.gemini):
+                "Para usar el doctor o ver fichas de especies raras configura tu clave de Gemini en Ajustes."
+            case .invalidAPIKey(let service, let detail):
+                detail.map { "La clave de \(service.rawValue) no es válida (\($0)). Revísala en Ajustes." }
+                    ?? "La clave de \(service.rawValue) no es válida. Revísala en Ajustes."
+            case .quotaExceeded(let service):
+                "\(service.rawValue) ha alcanzado su límite de uso por ahora. Inténtalo más tarde."
+            case .offline(let service):
+                "Sin conexión con \(service.rawValue). Comprueba internet y vuelve a intentarlo."
+            case .payloadTooLarge(let service):
+                "La foto es demasiado grande para \(service.rawValue). Prueba a recortarla o hacer otra."
+            case .httpStatus(let service, let code, let detail):
+                detail.map { "\(service.rawValue) devolvió un error (\(code)): \($0)" }
+                    ?? "\(service.rawValue) devolvió un error HTTP \(code). Inténtalo más tarde."
+            case .invalidResponse(let service):
+                "\(service.rawValue) devolvió una respuesta inesperada. Inténtalo más tarde."
+            case .noCandidates:
+                "Pl@ntNet no reconoce ninguna planta en esta foto. Prueba más cerca de las hojas o escribe la especie."
+            }
+        }
+        if let weatherError = error as? WeatherAdapterError {
+            return switch weatherError {
+            case .httpStatus(let code): "Open-Meteo devolvió un error HTTP \(code). Usaremos el último dato disponible."
+            case .invalidResponse: "Open-Meteo devolvió una respuesta no válida. Inténtalo más tarde."
             }
         }
         if let locationError = error as? LocationSearchError {

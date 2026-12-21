@@ -120,16 +120,30 @@ final class HouseAndRoomsUITests: XCTestCase {
         app.tabBars.buttons["Ajustes"].tap()
         XCTAssertTrue(app.staticTexts["Claves de IA"].waitForExistence(timeout: 5))
 
-        // Configurar primera clave (Pl@ntNet)
+        // Configurar primera clave (Pl@ntNet): primero rechaza una clave inválida
         app.buttons["Configurar"].firstMatch.tap()
         let secureField = app.secureTextFields["Campo para Clave de Pl@ntNet"]
         XCTAssertTrue(secureField.waitForExistence(timeout: 5))
         secureField.tap()
+        secureField.typeText("invalid-key-0000")
+        app.buttons["Validar y guardar clave"].tap()
+
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'La clave de Pl@ntNet no es válida'")).firstMatch.waitForExistence(timeout: 5))
+
+        // Ahora reemplaza por una clave válida
+        secureField.tap()
+        if let existing = secureField.value as? String {
+            secureField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count))
+        }
         secureField.typeText("fake-plantnet-key-7f2a")
-        app.buttons["Guardar clave"].tap()
+        app.buttons["Validar y guardar clave"].tap()
 
         let activeSecret = app.descendants(matching: .any)["Pl@ntNet, activa, terminada en 7 f 2 a"]
         XCTAssertTrue(activeSecret.waitForExistence(timeout: 5))
+
+        // Probar clave guardada
+        app.buttons["Probar"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'la clave responde correctamente'")).firstMatch.waitForExistence(timeout: 5))
 
         // Borrar clave
         app.buttons["Borrar"].tap()

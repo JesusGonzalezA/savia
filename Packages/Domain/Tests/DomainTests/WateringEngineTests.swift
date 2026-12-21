@@ -224,4 +224,62 @@ struct WateringEngineTests {
         #expect(plan.postponedByRain.first?.postponeReason == "Previsión de lluvia")
         #expect(plan.nextUpcomingDate == inThreeDays)
     }
+
+    @Test("Calendario de riego proyecta próximos riegos y desplaza por lluvia solo exterior al descubierto (@REQ-102)")
+    func upcomingScheduleProjectsEventsAndRespectsRainAndCovered() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 21))!
+
+        let salon = try Room(name: "Salón", placement: .indoor, skyObstruction: .streetOrBuildings)
+        let terraza = try Room(name: "Terraza", placement: .outdoor, orientation: .south, skyObstruction: .openSky)
+
+        let moni = try Plant(
+            species: try Species(scientificName: "Monstera deliciosa", commonName: "Costilla de Adán"),
+            nickname: "Moni",
+            roomID: salon.id,
+            nextWateringDate: today,
+            customWateringIntervalDays: 7
+        )
+        let romeroExposed = try Plant(
+            species: try Species(scientificName: "Salvia rosmarinus", commonName: "Romero"),
+            nickname: "Romero sol",
+            roomID: terraza.id,
+            customWateringIntervalDays: 10,
+            lightExposure: .outdoorFullSky
+        )
+        let romeroCovered = try Plant(
+            species: try Species(scientificName: "Salvia rosmarinus", commonName: "Romero"),
+            nickname: "Romero techo",
+            roomID: terraza.id,
+            customWateringIntervalDays: 10,
+            lightExposure: .outdoorCovered
+        )
+
+        let rainyWeather = DailyWeatherSummary(
+            temperatureCelsius: 14,
+            expectedRainMillimetersTomorrow: 8.0,
+            evapotranspirationMillimeters: 2.0
+        )
+
+        let schedule = WateringEngine.upcomingSchedule(
+            plants: [moni, romeroExposed, romeroCovered],
+            rooms: [salon, terraza],
+            weather: rainyWeather,
+            from: today,
+            days: 30,
+            latitude: 40.42,
+            calendar: calendar
+        )
+
+        let todayEvents = schedule[today] ?? []
+        #expect(todayEvents.map(\.plantDisplayName) == ["Moni", "Romero techo"])
+
+        let inTwoDays = calendar.date(byAdding: .day, value: 2, to: today)!
+        let postponedFirst = schedule[inTwoDays] ?? []
+        #expect(postponedFirst.map(\.plantDisplayName) == ["Romero sol"])
+
+        let inSevenDays = calendar.date(byAdding: .day, value: 7, to: today)!
+        #expect((schedule[inSevenDays] ?? []).contains { $0.plantDisplayName == "Moni" })
+    }
 }

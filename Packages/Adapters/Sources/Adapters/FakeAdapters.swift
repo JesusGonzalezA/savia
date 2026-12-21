@@ -199,3 +199,19 @@ public struct FakeHeadingProvider: HeadingProvider {
         return degrees
     }
 }
+
+/// Validador de claves determinista para simulador y tests E2E (@REQ-080).
+public struct FakeAIKeyValidator: AIKeyValidator {
+    public init() {}
+
+    public func validate(_ secret: String, for key: SecretKey) async throws {
+        let cleaned = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else {
+            throw SecretStoreError.emptyValue
+        }
+        if cleaned.lowercased().hasPrefix("invalid") {
+            let service: AIProviderService = key == .plantNet ? .plantNet : .gemini
+            throw AIProviderError.invalidAPIKey(service, detail: "Clave rechazada en modo de pruebas")
+        }
+    }
+}

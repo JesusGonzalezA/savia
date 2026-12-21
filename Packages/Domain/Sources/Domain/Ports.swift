@@ -127,6 +127,9 @@ public protocol GardenRepository: Sendable {
     func fetchDiagnoses(forPlant plantID: UUID?) async -> [DiagnosisRecord]
     func saveDiagnosis(_ record: DiagnosisRecord) async throws
     func updateDiagnosis(_ record: DiagnosisRecord) async throws
+
+    func fetchCareGuide(forScientificName scientificName: String) async -> CareGuide?
+    func saveCareGuide(_ guide: CareGuide) async throws
 }
 
 public actor InMemoryGardenRepository: GardenRepository {
@@ -134,6 +137,7 @@ public actor InMemoryGardenRepository: GardenRepository {
     private var rooms: [Room] = []
     private var plants: [Plant] = []
     private var diagnoses: [DiagnosisRecord] = []
+    private var careGuides: [String: CareGuide] = [:]
 
     public init() {}
 
@@ -160,6 +164,7 @@ public actor InMemoryGardenRepository: GardenRepository {
         self.rooms = []
         self.plants = []
         self.diagnoses = []
+        self.careGuides = [:]
     }
 
     public func fetchRooms() -> [Room] {
@@ -264,6 +269,14 @@ public actor InMemoryGardenRepository: GardenRepository {
             throw DiagnosisValidationError.diagnosisNotFound
         }
         diagnoses[index] = record
+    }
+
+    public func fetchCareGuide(forScientificName scientificName: String) -> CareGuide? {
+        careGuides[Self.normalizedKey(scientificName)]
+    }
+
+    public func saveCareGuide(_ guide: CareGuide) throws {
+        careGuides[Self.normalizedKey(guide.speciesScientificName)] = guide
     }
 
     private static func normalizeMovedPlant(_ plant: inout Plant, destination: Room) {

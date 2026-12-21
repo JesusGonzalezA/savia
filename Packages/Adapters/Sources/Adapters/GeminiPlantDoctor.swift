@@ -25,17 +25,38 @@ public struct GeminiPlantDoctor: PlantDoctor {
         }
 
         let httpRequest = try Self.makeRequest(request, apiKey: apiKey)
-        let (data, status) = try await client.send(httpRequest)
+        let data: Data
+        let status: Int
+        do {
+            (data, status) = try await client.send(httpRequest)
+        } catch {
+            if isNetworkOfflineError(error) {
+                throw AIProviderError.offline(.gemini)
+            }
+            throw error
+        }
+
         guard (200..<300).contains(status) else {
-            throw AIProviderError.httpStatus(status)
+            throw mapGeminiHTTPError(status: status, data: data)
         }
 
-        let envelope = try JSONDecoder().decode(GeminiDoctorResponse.self, from: data)
-        guard let rawJSON = envelope.candidates.first?.content.parts.first?.text else {
-            throw AIProviderError.invalidResponse
+        let envelope: GeminiDoctorResponse
+        do {
+            envelope = try JSONDecoder().decode(GeminiDoctorResponse.self, from: data)
+        } catch {
+            throw AIProviderError.invalidResponse(.gemini)
+        }
+        guard let rawText = envelope.candidates.first?.content.parts.first?.text else {
+            throw AIProviderError.invalidResponse(.gemini)
         }
 
-        let payload = try JSONDecoder().decode(DiagnosisPayload.self, from: Data(rawJSON.utf8))
+        let cleanJSON = stripMarkdownJSONFences(rawText)
+        let payload: DiagnosisPayload
+        do {
+            payload = try JSONDecoder().decode(DiagnosisPayload.self, from: Data(cleanJSON.utf8))
+        } catch {
+            throw AIProviderError.invalidResponse(.gemini)
+        }
         let severity = DiagnosisSeverity(rawValue: payload.severity.lowercased()) ?? .medium
         return DiagnosisResult(
             primaryHypothesis: payload.primaryHypothesis,

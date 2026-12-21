@@ -7,6 +7,8 @@ public struct SettingsTabView: View {
 
     @State private var editingKey: SecretKey?
     @State private var keyToDelete: SecretKey?
+    @State private var testingKey: SecretKey?
+    @State private var testFeedback: (isSuccess: Bool, message: String)?
     @State private var showingDeleteAllAlert = false
 
     public init(store: GardenStore) {
@@ -21,6 +23,14 @@ public struct SettingsTabView: View {
                         Text("Claves de IA")
                             .font(SaviaTypography.headline)
                             .foregroundStyle(SaviaColor.text)
+
+                        if let testFeedback {
+                            SaviaBanner(
+                                variant: testFeedback.isSuccess ? .tip : .danger,
+                                title: testFeedback.isSuccess ? "Clave verificada" : "Error al verificar clave",
+                                message: testFeedback.message
+                            )
+                        }
 
                         secretRow(
                             key: .plantNet,
@@ -241,6 +251,16 @@ public struct SettingsTabView: View {
                     }
                     if suffix != nil {
                         SaviaButton(
+                            testingKey == key ? "Probando..." : "Probar",
+                            variant: .ghost,
+                            size: .compact,
+                            icon: "checkmark.shield"
+                        ) {
+                            Task { await testSecret(for: key, title: title) }
+                        }
+                        .disabled(testingKey != nil)
+
+                        SaviaButton(
                             "Borrar",
                             variant: .destructive,
                             size: .compact,
@@ -251,6 +271,18 @@ public struct SettingsTabView: View {
                     }
                 }
             }
+        }
+    }
+
+    private func testSecret(for key: SecretKey, title: String) async {
+        testingKey = key
+        testFeedback = nil
+        defer { testingKey = nil }
+        do {
+            try await store.validateSavedSecret(for: key)
+            testFeedback = (true, "\(title): la clave responde correctamente.")
+        } catch {
+            testFeedback = (false, GardenStore.userMessage(for: error))
         }
     }
 
@@ -273,6 +305,7 @@ private struct SecretEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var value: String = ""
+    @State private var isValidating = false
     @State private var errorMessage: String?
 
     private var title: String {
@@ -284,40 +317,54 @@ private struct SecretEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
-                    if let errorMessage {
-                        SaviaBanner(
-                            variant: .danger,
-                            title: "Clave no válida",
-                            message: errorMessage
-                        )
-                    }
-
-                    Text("Pega tu clave personal. Se guarda cifrada en el Llavero de tu iPhone y nunca se muestra completa.")
-                        .font(SaviaTypography.subhead)
-                        .foregroundStyle(SaviaColor.textMuted)
-
-                    SecureField("Pega tu clave aquí", text: $value)
-                        .font(SaviaTypography.body)
-                        .autocorrectionDisabled()
-                        .padding(SaviaSpacing.md)
-                        .frame(minHeight: SaviaTouchTarget.minSize)
-                        .background(
-                            SaviaColor.surface,
-                            in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
-                        )
-                        .overlay {
-                            RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
-                                .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                        if let errorMessage {
+                            SaviaBanner(
+                                variant: .danger,
+                                title: "Clave no válida",
+                                message: errorMessage
+                            )
                         }
-                        .accessibilityLabel("Campo para \(title)")
 
-                    SaviaButton("Guardar clave", icon: "checkmark", fullWidth: true) {
+                        Text("Pega tu clave personal. La comprobaremos antes de guardarla cifrada en el Llavero de tu iPhone.")
+                            .font(SaviaTypography.subhead)
+                            .foregroundStyle(SaviaColor.textMuted)
+
+                        SecureField("Pega tu clave aquí", text: $value)
+                            .font(SaviaTypography.body)
+                            .autocorrectionDisabled()
+                            .padding(SaviaSpacing.md)
+                            .frame(minHeight: SaviaTouchTarget.minSize)
+                            .background(
+                                SaviaColor.surface,
+                                in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                            )
+                            .overlay {
+                                RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                                    .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+                            }
+                            .accessibilityLabel("Campo para \(title)")
+                    }
+                    .padding(SaviaSpacing.lg)
+                }
+                .scrollDismissesKeyboard(.interactively)
+
+                VStack(spacing: 0) {
+                    Divider()
+                    SaviaButton(
+                        isValidating ? "Validando clave..." : "Validar y guardar clave",
+                        icon: "checkmark.shield",
+                        fullWidth: true
+                    ) {
                         Task { await save() }
                     }
+                    .disabled(isValidating)
+                    .padding(.horizontal, SaviaSpacing.lg)
+                    .padding(.vertical, SaviaSpacing.sm)
                 }
-                .padding(SaviaSpacing.lg)
+                .background(SaviaColor.bg)
             }
             .background(SaviaColor.bg)
             .navigationTitle(title)
@@ -330,6 +377,8 @@ private struct SecretEditorSheet: View {
     }
 
     private func save() async {
+        isValidating = true
+        defer { isValidating = false }
         errorMessage = nil
         do {
             try await store.saveSecret(value, for: key)

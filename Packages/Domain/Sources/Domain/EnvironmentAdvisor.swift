@@ -18,8 +18,11 @@ public struct SpeciesEnvironmentNeeds: Sendable, Equatable, Codable {
         self.coldSensitive = coldSensitive
     }
 
-    /// Necesidades ambientales base estimadas por especie (@REQ-140, @REQ-141).
+    /// Necesidades ambientales base consultando primero el catálogo local (@REQ-140, @REQ-141).
     public static func forSpecies(_ scientificName: String) -> SpeciesEnvironmentNeeds {
+        if let entry = LocalPlantCatalog.entry(for: scientificName) {
+            return entry.environmentNeeds
+        }
         let lower = scientificName.lowercased()
         if lower.contains("monstera") || lower.contains("calathea") || lower.contains("goeppertia")
             || lower.contains("epipremnum") || lower.contains("pothos") || lower.contains("ficus") {

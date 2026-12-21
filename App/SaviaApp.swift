@@ -34,6 +34,9 @@ struct SaviaApp: App {
         let secretStore: any SecretStore = isUITest
             ? InMemorySecretStore()
             : KeychainSecretStore()
+        let aiKeyValidator: any AIKeyValidator = isUITest
+            ? FakeAIKeyValidator()
+            : LiveAIKeyValidator()
         let plantIdentifier: any PlantIdentifier = isUITest
             ? FakePlantIdentifier()
             : PlantNetPlantIdentifier(secretStore: secretStore)
@@ -81,6 +84,7 @@ struct SaviaApp: App {
                 currentLocationProvider: currentLocationProvider,
                 headingProvider: headingProvider,
                 secretStore: secretStore,
+                aiKeyValidator: aiKeyValidator,
                 plantIdentifier: plantIdentifier,
                 careGuideProvider: careGuideProvider,
                 plantDoctor: plantDoctor,

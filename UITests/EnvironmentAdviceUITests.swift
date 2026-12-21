@@ -84,6 +84,11 @@ final class EnvironmentAdviceUITests: XCTestCase {
         app.buttons["Escribir especie a mano"].tap()
 
         if let speciesChip {
+            if speciesChip.contains("Romero") {
+                let field = app.textFields["Nombre de la especie"]
+                field.tap()
+                field.typeText("Romero\n")
+            }
             app.buttons[speciesChip].tap()
         } else if let customSpecies {
             let field = app.textFields["Nombre de la especie"]

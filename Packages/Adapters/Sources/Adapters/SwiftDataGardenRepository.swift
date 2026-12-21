@@ -198,18 +198,63 @@ final class DiagnosisModel {
     }
 }
 
+@Model
+final class CareGuideRecord {
+    @Attribute(.unique) var normalizedKey: String
+    var speciesScientificName: String
+    var lightSummary: String
+    var wateringSummary: String
+    var humiditySummary: String
+    var temperatureSummary: String
+    var toxicToPets: Bool
+    var sourceRaw: String
+
+    init(normalizedKey: String, from guide: CareGuide) {
+        self.normalizedKey = normalizedKey
+        self.speciesScientificName = guide.speciesScientificName
+        self.lightSummary = guide.lightSummary
+        self.wateringSummary = guide.wateringSummary
+        self.humiditySummary = guide.humiditySummary
+        self.temperatureSummary = guide.temperatureSummary
+        self.toxicToPets = guide.toxicToPets
+        self.sourceRaw = guide.source.rawValue
+    }
+
+    func apply(from guide: CareGuide) {
+        self.speciesScientificName = guide.speciesScientificName
+        self.lightSummary = guide.lightSummary
+        self.wateringSummary = guide.wateringSummary
+        self.humiditySummary = guide.humiditySummary
+        self.temperatureSummary = guide.temperatureSummary
+        self.toxicToPets = guide.toxicToPets
+        self.sourceRaw = guide.source.rawValue
+    }
+
+    func toDomain() -> CareGuide {
+        CareGuide(
+            speciesScientificName: speciesScientificName,
+            lightSummary: lightSummary,
+            wateringSummary: wateringSummary,
+            humiditySummary: humiditySummary,
+            temperatureSummary: temperatureSummary,
+            toxicToPets: toxicToPets,
+            source: CareGuideSource(rawValue: sourceRaw) ?? .cachedAI
+        )
+    }
+}
+
 /// Repositorio local persistente basado en SwiftData (#21).
 @ModelActor
 public actor SwiftDataGardenRepository: GardenRepository {
     public static func makePersistent() throws -> SwiftDataGardenRepository {
-        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self])
+        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self, CareGuideRecord.self])
         let configuration = ModelConfiguration("Savia", schema: schema, isStoredInMemoryOnly: false)
         let container = try ModelContainer(for: schema, configurations: [configuration])
         return SwiftDataGardenRepository(modelContainer: container)
     }
 
     public static func makeInMemoryForTesting() throws -> SwiftDataGardenRepository {
-        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self])
+        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self, CareGuideRecord.self])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: schema, configurations: [configuration])
         return SwiftDataGardenRepository(modelContainer: container)
@@ -254,6 +299,9 @@ public actor SwiftDataGardenRepository: GardenRepository {
         }
         if let diagnoses = try? modelContext.fetch(FetchDescriptor<DiagnosisModel>()) {
             diagnoses.forEach { modelContext.delete($0) }
+        }
+        if let guides = try? modelContext.fetch(FetchDescriptor<CareGuideRecord>()) {
+            guides.forEach { modelContext.delete($0) }
         }
         try? modelContext.save()
     }
@@ -401,6 +449,26 @@ public actor SwiftDataGardenRepository: GardenRepository {
             throw DiagnosisValidationError.diagnosisNotFound
         }
         try existing.apply(from: record)
+        try modelContext.save()
+    }
+
+    public func fetchCareGuide(forScientificName scientificName: String) -> CareGuide? {
+        let key = Self.normalizedKey(scientificName)
+        guard let records = try? modelContext.fetch(FetchDescriptor<CareGuideRecord>()),
+              let match = records.first(where: { $0.normalizedKey == key }) else {
+            return nil
+        }
+        return match.toDomain()
+    }
+
+    public func saveCareGuide(_ guide: CareGuide) throws {
+        let key = Self.normalizedKey(guide.speciesScientificName)
+        let existing = try modelContext.fetch(FetchDescriptor<CareGuideRecord>())
+        if let match = existing.first(where: { $0.normalizedKey == key }) {
+            match.apply(from: guide)
+        } else {
+            modelContext.insert(CareGuideRecord(normalizedKey: key, from: guide))
+        }
         try modelContext.save()
     }
 

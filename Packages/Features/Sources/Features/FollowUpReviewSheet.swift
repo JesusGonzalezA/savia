@@ -17,6 +17,8 @@ struct FollowUpReviewSheet: View {
     @State private var selectedDays = 5
     #if os(iOS)
     @State private var controlPickerItem: PhotosPickerItem?
+    @State private var showingCamera = false
+    @State private var cameraNotice: String?
     #endif
 
     var body: some View {
@@ -47,6 +49,31 @@ struct FollowUpReviewSheet: View {
                         }
 
                         #if os(iOS)
+                        if let cameraNotice {
+                            SaviaBanner(
+                                variant: .warning,
+                                title: "Cámara no disponible",
+                                message: cameraNotice,
+                                icon: "camera.badge.ellipsis"
+                            )
+                        }
+
+                        SaviaButton(
+                            "Hacer foto con la cámara",
+                            icon: "camera.fill",
+                            fullWidth: true
+                        ) {
+                            cameraNotice = nil
+                            switch CameraAvailability.status() {
+                            case .available:
+                                showingCamera = true
+                            case .denied:
+                                cameraNotice = "Activa el permiso de cámara para Savia en los Ajustes del iPhone o elige una foto de galería."
+                            case .unavailable:
+                                cameraNotice = "Este dispositivo no tiene cámara disponible. Elige una foto de galería."
+                            }
+                        }
+
                         PhotosPicker(selection: $controlPickerItem, matching: .images, photoLibrary: .shared()) {
                             HStack(spacing: SaviaSpacing.sm) {
                                 Image(systemName: "photo.on.rectangle")
@@ -137,10 +164,16 @@ struct FollowUpReviewSheet: View {
                 guard let newItem else { return }
                 Task {
                     if let data = try? await newItem.loadTransferable(type: Data.self) {
-                        controlPhotoData = data
+                        controlPhotoData = PhotoNormalizer.normalizeToJPEG(data)
                     }
                     controlPickerItem = nil
                 }
+            }
+            .fullScreenCover(isPresented: $showingCamera) {
+                CameraPickerView { capturedJPEG in
+                    controlPhotoData = capturedJPEG
+                }
+                .ignoresSafeArea()
             }
             #endif
         }

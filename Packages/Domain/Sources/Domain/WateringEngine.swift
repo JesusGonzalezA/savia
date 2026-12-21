@@ -26,8 +26,11 @@ public struct WateringProfile: Sendable, Equatable, Codable {
     public static let cactus = WateringProfile(baseIntervalDays: 21, baseAmountMilliliters: 80)
     public static let rosemary = WateringProfile(baseIntervalDays: 8, baseAmountMilliliters: 250)
 
-    /// Perfil base heurístico a partir del nombre científico de la especie.
+    /// Perfil base consultando primero el catálogo local de especies comunes.
     public static func forSpecies(_ scientificName: String) -> WateringProfile {
+        if let entry = LocalPlantCatalog.entry(for: scientificName) {
+            return entry.wateringProfile
+        }
         let lower = scientificName.lowercased()
         if lower.contains("cactus") || lower.contains("opuntia") || lower.contains("echeveria") || lower.contains("aloe") || lower.contains("sedum") {
             return .cactus
@@ -39,6 +42,36 @@ public struct WateringProfile: Sendable, Equatable, Codable {
             return .monstera
         }
         return WateringProfile(baseIntervalDays: 7, baseAmountMilliliters: 250)
+    }
+}
+
+public struct ScheduledWateringEvent: Identifiable, Sendable, Equatable {
+    public let id: String
+    public let plantID: UUID
+    public let plantDisplayName: String
+    public let roomName: String
+    public let date: Date
+    public let amountMilliliters: Int
+    public let intervalDays: Int
+    public let postponedForRain: Bool
+
+    public init(
+        plantID: UUID,
+        plantDisplayName: String,
+        roomName: String,
+        date: Date,
+        amountMilliliters: Int,
+        intervalDays: Int,
+        postponedForRain: Bool = false
+    ) {
+        self.id = "\(plantID.uuidString)-\(Int(date.timeIntervalSince1970))"
+        self.plantID = plantID
+        self.plantDisplayName = plantDisplayName
+        self.roomName = roomName
+        self.date = date
+        self.amountMilliliters = amountMilliliters
+        self.intervalDays = intervalDays
+        self.postponedForRain = postponedForRain
     }
 }
 
@@ -342,6 +375,74 @@ public enum WateringEngine {
             postponedByRain: postponedByRain,
             nextUpcomingDate: nextUpcomingDate
         )
+    }
+
+    /// Proyecta el calendario de próximos riegos durante `days` días agrupados por fecha (inicio de día).
+    public static func upcomingSchedule(
+        plants: [Plant],
+        rooms: [Room],
+        weather: DailyWeatherSummary,
+        from now: Date,
+        days: Int = 60,
+        latitude: Double = 40.42,
+        calendar: Calendar = Calendar(identifier: .gregorian)
+    ) -> [Date: [ScheduledWateringEvent]] {
+        let roomsByID = Dictionary(uniqueKeysWithValues: rooms.map { ($0.id, $0) })
+        let displayNames = PlantCatalog.displayNames(for: plants)
+        let month = calendar.component(.month, from: now)
+        let season = LightCalculator.season(forMonth: month, latitude: latitude)
+        let startOfToday = calendar.startOfDay(for: now)
+        guard let endDate = calendar.date(byAdding: .day, value: max(1, days), to: startOfToday) else {
+            return [:]
+        }
+
+        var schedule: [Date: [ScheduledWateringEvent]] = [:]
+
+        for plant in plants {
+            guard let room = roomsByID[plant.roomID] else { continue }
+            let profile = WateringProfile.forSpecies(plant.species.scientificName)
+            let effectiveLight = LightCalculator.effectiveLightLevel(
+                latitude: latitude,
+                month: month,
+                room: room,
+                plantExposure: plant.lightExposure,
+                calibration: plant.lightCalibration
+            )
+            let baseRecommendation = calculate(
+                profile: profile,
+                room: room,
+                plant: plant,
+                effectiveLight: effectiveLight,
+                season: season,
+                weather: weather
+            )
+            let interval = max(1, plant.customWateringIntervalDays ?? baseRecommendation.intervalDays)
+            let name = displayNames[plant.id] ?? plant.baseDisplayName
+
+            var cursor = max(startOfToday, calendar.startOfDay(for: plant.nextWateringDate ?? startOfToday))
+            if cursor == startOfToday && baseRecommendation.postponedForRain {
+                cursor = calendar.date(byAdding: .day, value: max(1, baseRecommendation.postponeDays), to: startOfToday) ?? cursor
+            }
+
+            while cursor <= endDate {
+                let event = ScheduledWateringEvent(
+                    plantID: plant.id,
+                    plantDisplayName: name,
+                    roomName: room.name,
+                    date: cursor,
+                    amountMilliliters: baseRecommendation.amountMilliliters,
+                    intervalDays: interval
+                )
+                schedule[cursor, default: []].append(event)
+                guard let next = calendar.date(byAdding: .day, value: interval, to: cursor) else { break }
+                cursor = next
+            }
+        }
+
+        for day in schedule.keys {
+            schedule[day]?.sort { $0.plantDisplayName.localizedCaseInsensitiveCompare($1.plantDisplayName) == .orderedAscending }
+        }
+        return schedule
     }
 
     private static func monthForSeason(_ season: Season) -> Int {

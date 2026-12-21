@@ -34,11 +34,100 @@ public struct URLSessionHTTPClient: HTTPClient {
     }
 }
 
+public enum AIProviderService: String, Sendable, Equatable {
+    case plantNet = "Pl@ntNet"
+    case gemini = "Gemini"
+}
+
 public enum AIProviderError: Error, Sendable, Equatable {
     case missingAPIKey(SecretKey)
-    case httpStatus(Int)
-    case invalidResponse
+    case invalidAPIKey(AIProviderService, detail: String?)
+    case quotaExceeded(AIProviderService)
+    case offline(AIProviderService)
+    case payloadTooLarge(AIProviderService)
+    case httpStatus(AIProviderService, code: Int, detail: String?)
+    case invalidResponse(AIProviderService)
     case noCandidates
+}
+
+func extractAPIErrorMessage(from data: Data) -> String? {
+    guard !data.isEmpty,
+          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        return nil
+    }
+    let raw: String? = {
+        if let errorObj = json["error"] as? [String: Any],
+           let message = errorObj["message"] as? String {
+            return message
+        }
+        if let message = json["message"] as? String {
+            return message
+        }
+        if let errorStr = json["error"] as? String {
+            return errorStr
+        }
+        return nil
+    }()
+    guard let raw else { return nil }
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    return trimmed.count > 160 ? String(trimmed.prefix(157)) + "..." : trimmed
+}
+
+func isNetworkOfflineError(_ error: Error) -> Bool {
+    guard let urlError = error as? URLError else { return false }
+    switch urlError.code {
+    case .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost, .dataNotAllowed:
+        return true
+    default:
+        return false
+    }
+}
+
+func stripMarkdownJSONFences(_ text: String) -> String {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.hasPrefix("```") else { return trimmed }
+    var lines = trimmed.components(separatedBy: .newlines)
+    if let first = lines.first, first.hasPrefix("```") {
+        lines.removeFirst()
+    }
+    if let last = lines.last, last.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+        lines.removeLast()
+    }
+    return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+func mapGeminiHTTPError(status: Int, data: Data) -> AIProviderError {
+    let detail = extractAPIErrorMessage(from: data)
+    let rawLower = String(decoding: data, as: UTF8.self).lowercased()
+    if status == 400 && (rawLower.contains("api_key_invalid") || rawLower.contains("api key not valid")) {
+        return .invalidAPIKey(.gemini, detail: detail)
+    }
+    if status == 401 || status == 403 {
+        return .invalidAPIKey(.gemini, detail: detail)
+    }
+    if status == 429 {
+        return .quotaExceeded(.gemini)
+    }
+    return .httpStatus(.gemini, code: status, detail: detail)
+}
+
+func mapPlantNetHTTPError(status: Int, data: Data) -> AIProviderError {
+    let detail = extractAPIErrorMessage(from: data)
+    let lowerDetail = (detail ?? "").lowercased()
+    if status == 401 || status == 403 {
+        return .invalidAPIKey(.plantNet, detail: detail)
+    }
+    if status == 404 && (lowerDetail.contains("not found") || lowerDetail.contains("species")) {
+        return .noCandidates
+    }
+    if status == 413 {
+        return .payloadTooLarge(.plantNet)
+    }
+    if status == 429 {
+        return .quotaExceeded(.plantNet)
+    }
+    return .httpStatus(.plantNet, code: status, detail: detail)
 }
 
 public enum WeatherAdapterError: Error, Sendable, Equatable {

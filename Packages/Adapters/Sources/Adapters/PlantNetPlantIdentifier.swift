@@ -24,12 +24,28 @@ public struct PlantNetPlantIdentifier: PlantIdentifier {
         }
 
         let request = Self.makeRequest(photo: photo, apiKey: apiKey)
-        let (data, status) = try await client.send(request)
-        guard (200..<300).contains(status) else {
-            throw AIProviderError.httpStatus(status)
+        let data: Data
+        let status: Int
+        do {
+            (data, status) = try await client.send(request)
+        } catch {
+            if isNetworkOfflineError(error) {
+                throw AIProviderError.offline(.plantNet)
+            }
+            throw error
         }
 
-        let decoded = try JSONDecoder().decode(PlantNetResponse.self, from: data)
+        guard (200..<300).contains(status) else {
+            throw mapPlantNetHTTPError(status: status, data: data)
+        }
+
+        let decoded: PlantNetResponse
+        do {
+            decoded = try JSONDecoder().decode(PlantNetResponse.self, from: data)
+        } catch {
+            throw AIProviderError.invalidResponse(.plantNet)
+        }
+
         let candidates = try decoded.results.compactMap { entry -> IdentificationCandidate? in
             let species = try Species(
                 scientificName: entry.species.scientificNameWithoutAuthor,

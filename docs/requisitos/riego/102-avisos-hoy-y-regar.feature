@@ -1,10 +1,10 @@
 # language: es
 # Issue: #24
 @REQ-102 @riego @e2e @milestone-M4
-Característica: Pantalla Hoy con avisos de riego y marcar como hecho
+Característica: Pantalla Hoy con avisos de riego, calendario y marcar como hecho
   Como dueño de plantas
-  Quiero ver cada día qué plantas toca regar, con cuánta agua y marcarlas como regadas
-  Para llevar el riego al día en pocos segundos
+  Quiero ver cada día qué plantas toca regar, consultar un calendario mensual y marcarlas como regadas
+  Para llevar el riego al día y planificar la semana en pocos segundos
 
   Escenario: Ver la lista "Regar hoy" con cantidad en mililitros y estancia
     Dado que tengo "Moni" en "Salón" (250 ml) y "Poto" en "Dormitorio" (150 ml) con riego para hoy
@@ -17,6 +17,13 @@ Característica: Pantalla Hoy con avisos de riego y marcar como hecho
     Cuando pulso "Hecho" en "Moni"
     Entonces "Moni" desaparece de la lista "Regar hoy"
     Y en la ficha de "Moni" aparece registrada la fecha de hoy y su próximo riego recalculado
+
+  Escenario: Cambiar a la vista Calendario y ver los riegos del mes
+    Dado que tengo "Moni" en "Salón" con riego previsto hoy
+    Cuando cambio a la vista "Calendario" dentro de "Hoy"
+    Entonces veo el mes actual con los días que tienen riego marcados con un icono de gota y contador
+    Y al pulsar un día veo qué plantas toca regar, su estancia y sus mililitros
+    Y puedo avanzar o retroceder de mes
 
   Escenario: Ver la sección "Puedes saltártelo" cuando llueve para plantas de exterior
     Dado que tengo "Romero" en "Terraza" (exterior) con riego previsto hoy

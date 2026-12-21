@@ -2,8 +2,14 @@ import DesignSystem
 import Domain
 import SwiftUI
 
+public enum TodayDisplayMode: String, CaseIterable, Sendable {
+    case today = "Hoy"
+    case calendar = "Calendario"
+}
+
 public struct TodayTabView: View {
     @Bindable private var store: GardenStore
+    @State private var displayMode: TodayDisplayMode = .today
     @State private var reviewTarget: DiagnosisRecord?
     @State private var doctorPlantTarget: Plant?
 
@@ -17,9 +23,14 @@ public struct TodayTabView: View {
                 VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
                     if let house = store.house {
                         weatherCard(house: house)
-                        followUpsSection
-                        wateringSections
-                        adviceSection
+                        modeSelector
+                        if displayMode == .today {
+                            followUpsSection
+                            wateringSections
+                            adviceSection
+                        } else {
+                            WateringCalendarView(store: store)
+                        }
                     } else {
                         SaviaEmptyState(
                             icon: "house",
@@ -40,6 +51,28 @@ public struct TodayTabView: View {
             .sheet(item: $doctorPlantTarget) { plant in
                 DoctorFlowSheet(store: store, plant: plant)
             }
+        }
+    }
+
+    private var modeSelector: some View {
+        HStack(spacing: SaviaSpacing.sm) {
+            SaviaChip(
+                "Hoy",
+                icon: "drop",
+                isSelected: displayMode == .today
+            ) {
+                displayMode = .today
+            }
+            .accessibilityLabel("Vista Hoy")
+
+            SaviaChip(
+                "Calendario",
+                icon: "calendar",
+                isSelected: displayMode == .calendar
+            ) {
+                displayMode = .calendar
+            }
+            .accessibilityLabel("Vista Calendario")
         }
     }
 

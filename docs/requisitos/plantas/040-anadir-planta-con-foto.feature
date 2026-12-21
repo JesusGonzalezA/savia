@@ -3,18 +3,24 @@
 @REQ-040 @plantas @e2e @milestone-M3
 Característica: Añadir una planta con una foto
   Como dueño de plantas
-  Quiero añadir una planta haciéndole una foto o eligiendo una que ya tengo
-  Para registrarla rápidamente sin tener que saber cómo se llama
+  Quiero añadir una planta haciéndole una foto con la cámara o eligiendo una de mi galería
+  Para registrarla rápidamente viendo mi foto mientras la app la identifica
 
   Antecedentes:
     Dado que tengo la casa "Mi piso" con las estancias "Salón" y "Terraza"
     Y que tengo configuradas las claves de identificación y de consejos
 
-  Escenario: Añado una planta haciéndole una foto
+  Escenario: Añado una planta haciéndole una foto con la cámara
     Cuando añado una planta haciendo una foto con la cámara
     Y elijo "Monstera deliciosa" entre las especies propuestas
     Y la coloco en el "Salón"
     Entonces veo la "Monstera deliciosa" en el "Salón" con mi foto
+
+  Escenario: Veo mi foto al momento con animación de escáner mientras se identifica
+    Cuando tomo o elijo una foto para identificar una planta
+    Entonces la app muestra mi foto inmediatamente con un efecto visual de escáner
+    Y muestra "Identificando con Pl@ntNet..." mientras espera la respuesta
+    Y si tengo activado Reducir movimiento el escáner se muestra de forma estática
 
   Escenario: Añado una planta con una foto de mi galería
     Cuando añado una planta eligiendo una foto de mi galería

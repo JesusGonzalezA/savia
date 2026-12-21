@@ -37,11 +37,11 @@ final class PlantsUITests: XCTestCase {
         let monstiRow = app.buttons["Monsti, Monstera deliciosa, en Salón"]
         XCTAssertTrue(monstiRow.waitForExistence(timeout: 5))
 
-        // @REQ-045 Abrir ficha de cuidados y verificar nota IA + toxicidad
+        // @REQ-045 Abrir ficha de cuidados desde la base de datos local + toxicidad
         monstiRow.tap()
         XCTAssertTrue(app.staticTexts["Cuidados"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Luz indirecta brillante"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Consejos generados por IA; pueden contener errores."].exists)
+        XCTAssertTrue(app.staticTexts["Luz indirecta brillante"].exists)
+        XCTAssertTrue(app.staticTexts["Ficha botánica local de Savia (sin consumo de IA)."].exists)
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Tóxica para mascotas'")).firstMatch.exists)
 
         // @REQ-046 Editar apodo de Monsti a Costilla
@@ -62,6 +62,9 @@ final class PlantsUITests: XCTestCase {
         app.buttons["Añadir planta"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Escribir especie a mano"].waitForExistence(timeout: 5))
         app.buttons["Escribir especie a mano"].tap()
+        let speciesField = app.textFields["Nombre de la especie"]
+        speciesField.tap()
+        speciesField.typeText("Romero\n")
         let romeroSuggestion = app.buttons["Salvia rosmarinus (Romero)"]
         XCTAssertTrue(romeroSuggestion.waitForExistence(timeout: 5))
         romeroSuggestion.tap()

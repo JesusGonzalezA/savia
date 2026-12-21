@@ -227,9 +227,13 @@ struct PlantDetailView: View {
                     )
                 }
 
-                Text("Consejos generados por IA; pueden contener errores.")
-                    .font(SaviaTypography.caption)
-                    .foregroundStyle(SaviaColor.textMuted)
+                Text(
+                    careGuide.source == .localCatalog
+                        ? "Ficha botánica local de Savia (sin consumo de IA)."
+                        : "Consejos generados por IA (Gemini) y guardados en este iPhone; pueden contener errores."
+                )
+                .font(SaviaTypography.caption)
+                .foregroundStyle(SaviaColor.textMuted)
             } else if let careError {
                 SaviaBanner(
                     variant: .warning,

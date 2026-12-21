@@ -148,7 +148,67 @@ struct AdaptersTests {
         #expect(!bodyText.contains("Mi piso"))
     }
 
-    @Test("Gemini exige clave, envía solo la especie y reutiliza caché por especie (@REQ-045 @REQ-052)")
+    @Test("LiveAIKeyValidator valida claves de Pl@ntNet y Gemini y mapea errores concretos (@REQ-080)")
+    func liveAIKeyValidatorBehavior() async throws {
+        let validClient = StubHTTPClient(responses: [
+            .success((Data("{}".utf8), 200)),
+            .success((Data("{}".utf8), 200)),
+        ])
+        let valid = LiveAIKeyValidator(client: validClient)
+        try await valid.validate("good-pn", for: .plantNet)
+        try await valid.validate("good-gm", for: .gemini)
+
+        let invalidClient = StubHTTPClient(responses: [
+            .success((Data(#"{"message":"Invalid API key"}"#.utf8), 401)),
+            .success((Data(#"{"error":{"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}"#.utf8), 400)),
+            .success((Data("{}".utf8), 429)),
+            .failure(URLError(.notConnectedToInternet)),
+        ])
+        let invalid = LiveAIKeyValidator(client: invalidClient)
+        await #expect(throws: AIProviderError.invalidAPIKey(.plantNet, detail: "Invalid API key")) {
+            try await invalid.validate("bad", for: .plantNet)
+        }
+        await #expect(throws: AIProviderError.invalidAPIKey(.gemini, detail: "API key not valid. Please pass a valid API key.")) {
+            try await invalid.validate("bad", for: .gemini)
+        }
+        await #expect(throws: AIProviderError.quotaExceeded(.plantNet)) {
+            try await invalid.validate("limited", for: .plantNet)
+        }
+        await #expect(throws: AIProviderError.offline(.gemini)) {
+            try await invalid.validate("offline", for: .gemini)
+        }
+    }
+
+    @Test("PlantNet mapea 401/404/413/429 a errores específicos (@REQ-043)")
+    func plantNetErrorMapping() async throws {
+        let secrets = InMemorySecretStore()
+        try await secrets.save("key", for: .plantNet)
+        let rawJPEG = Data([0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x02, 0xFF, 0xD9])
+        let sanitized = try JPEGMetadataStripper().stripMetadata(from: rawJPEG)
+
+        let spy = StubHTTPClient(responses: [
+            .success((Data(#"{"message":"Species not found"}"#.utf8), 404)),
+            .success((Data("{}".utf8), 413)),
+            .success((Data("{}".utf8), 429)),
+            .success((Data(#"{"message":"Forbidden"}"#.utf8), 403)),
+        ])
+        let provider = PlantNetPlantIdentifier(secretStore: secrets, client: spy)
+
+        await #expect(throws: AIProviderError.noCandidates) {
+            try await provider.identify(photo: sanitized)
+        }
+        await #expect(throws: AIProviderError.payloadTooLarge(.plantNet)) {
+            try await provider.identify(photo: sanitized)
+        }
+        await #expect(throws: AIProviderError.quotaExceeded(.plantNet)) {
+            try await provider.identify(photo: sanitized)
+        }
+        await #expect(throws: AIProviderError.invalidAPIKey(.plantNet, detail: "Forbidden")) {
+            try await provider.identify(photo: sanitized)
+        }
+    }
+
+    @Test("Gemini exige clave, limpia bloques markdown JSON y reutiliza caché (@REQ-045 @REQ-052)")
     func geminiCareGuidePrivacyAndCaching() async throws {
         let secrets = InMemorySecretStore()
         let unconfigured = GeminiCareGuideProvider(secretStore: secrets, client: StubHTTPClient(responses: []))
@@ -157,7 +217,8 @@ struct AdaptersTests {
         }
 
         try await secrets.save("test-gemini-key", for: .gemini)
-        let guideJSON = """
+        let fencedGuideJSON = """
+        ```json
         {
           "lightSummary": "Mucha luz sin sol directo",
           "wateringSummary": "Cuando los primeros 3 cm estén secos",
@@ -165,12 +226,13 @@ struct AdaptersTests {
           "temperatureSummary": "18-27 °C",
           "toxicToPets": true
         }
+        ```
         """
         let geminiEnvelope = """
         {
           "candidates": [{
             "content": {
-              "parts": [{ "text": \(String(data: try JSONEncoder().encode(guideJSON), encoding: .utf8)!) }]
+              "parts": [{ "text": \(String(data: try JSONEncoder().encode(fencedGuideJSON), encoding: .utf8)!) }]
             }
           }]
         }
@@ -180,6 +242,7 @@ struct AdaptersTests {
 
         let first = try await provider.careGuide(forScientificName: "Monstera deliciosa")
         #expect(first.toxicToPets == true)
+        #expect(first.source == .remoteAI)
         #expect(first.lightSummary == "Mucha luz sin sol directo")
 
         // Segunda llamada con otra capitalización debe usar caché (sin nueva llamada HTTP).

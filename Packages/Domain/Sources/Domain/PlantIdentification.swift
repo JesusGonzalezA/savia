@@ -127,6 +127,12 @@ public protocol PlantIdentifier: Sendable {
     func identify(photo: SanitizedPhoto) async throws -> IdentificationResult
 }
 
+public enum CareGuideSource: String, Sendable, Equatable, Codable {
+    case localCatalog
+    case cachedAI
+    case remoteAI
+}
+
 public struct CareGuide: Sendable, Equatable, Codable {
     public let speciesScientificName: String
     public let lightSummary: String
@@ -134,6 +140,7 @@ public struct CareGuide: Sendable, Equatable, Codable {
     public let humiditySummary: String
     public let temperatureSummary: String
     public let toxicToPets: Bool
+    public var source: CareGuideSource
 
     public init(
         speciesScientificName: String,
@@ -141,7 +148,8 @@ public struct CareGuide: Sendable, Equatable, Codable {
         wateringSummary: String,
         humiditySummary: String,
         temperatureSummary: String,
-        toxicToPets: Bool
+        toxicToPets: Bool,
+        source: CareGuideSource = .remoteAI
     ) {
         self.speciesScientificName = speciesScientificName
         self.lightSummary = lightSummary
@@ -149,6 +157,28 @@ public struct CareGuide: Sendable, Equatable, Codable {
         self.humiditySummary = humiditySummary
         self.temperatureSummary = temperatureSummary
         self.toxicToPets = toxicToPets
+        self.source = source
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case speciesScientificName
+        case lightSummary
+        case wateringSummary
+        case humiditySummary
+        case temperatureSummary
+        case toxicToPets
+        case source
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.speciesScientificName = try container.decode(String.self, forKey: .speciesScientificName)
+        self.lightSummary = try container.decode(String.self, forKey: .lightSummary)
+        self.wateringSummary = try container.decode(String.self, forKey: .wateringSummary)
+        self.humiditySummary = try container.decode(String.self, forKey: .humiditySummary)
+        self.temperatureSummary = try container.decode(String.self, forKey: .temperatureSummary)
+        self.toxicToPets = try container.decode(Bool.self, forKey: .toxicToPets)
+        self.source = try container.decodeIfPresent(CareGuideSource.self, forKey: .source) ?? .remoteAI
     }
 }
 

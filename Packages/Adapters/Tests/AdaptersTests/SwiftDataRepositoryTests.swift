@@ -84,11 +84,25 @@ struct SwiftDataRepositoryTests {
         try await repo.updateDiagnosis(diag)
         #expect(await repo.fetchDiagnoses(forPlant: moni.id).first?.isResolved == true)
 
+        let cachedGuide = CareGuide(
+            speciesScientificName: "Calathea orbifolia",
+            lightSummary: "Luz filtrada",
+            wateringSummary: "Cada 5 días",
+            humiditySummary: "Alta (65 %)",
+            temperatureSummary: "18–25 °C",
+            toxicToPets: false,
+            source: .cachedAI
+        )
+        try await repo.saveCareGuide(cachedGuide)
+        let fetchedGuide = await repo.fetchCareGuide(forScientificName: "calathea orbifolia")
+        #expect(fetchedGuide == cachedGuide)
+
         await repo.deleteHouse()
         #expect(await repo.fetchHouse() == nil)
         #expect(await repo.fetchRooms().isEmpty)
         #expect(await repo.fetchPlants(inRoom: nil).isEmpty)
         #expect(await repo.fetchDiagnoses(forPlant: nil).isEmpty)
+        #expect(await repo.fetchCareGuide(forScientificName: "Calathea orbifolia") == nil)
     }
 }
 #endif

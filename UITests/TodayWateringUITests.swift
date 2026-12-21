@@ -22,6 +22,14 @@ final class TodayWateringUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Monsti"].exists)
         XCTAssertTrue(app.staticTexts["Salón"].exists)
 
+        // @REQ-102 Vista Calendario mensual de riego
+        app.buttons["Vista Calendario"].tap()
+        XCTAssertTrue(app.buttons["Mes siguiente"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Monsti"].exists)
+        app.buttons["Mes siguiente"].tap()
+        app.buttons["Mes anterior"].tap()
+        app.buttons["Vista Hoy"].tap()
+
         let markDone = app.buttons["Marcar Monsti como regada"]
         XCTAssertTrue(markDone.waitForExistence(timeout: 5))
         markDone.tap()
@@ -124,6 +132,11 @@ final class TodayWateringUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["Escribir especie a mano"].waitForExistence(timeout: 5))
         app.buttons["Escribir especie a mano"].tap()
+        if suggestion.contains("Romero") {
+            let speciesField = app.textFields["Nombre de la especie"]
+            speciesField.tap()
+            speciesField.typeText("Romero\n")
+        }
         let chip = app.buttons[suggestion]
         XCTAssertTrue(chip.waitForExistence(timeout: 5))
         chip.tap()
