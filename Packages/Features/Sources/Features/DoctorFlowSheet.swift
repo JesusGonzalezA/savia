@@ -87,7 +87,10 @@ public struct DoctorFlowSheet: View {
                 guard let newItem else { return }
                 Task {
                     if let data = try? await newItem.loadTransferable(type: Data.self) {
-                        assignPhoto(PhotoNormalizer.normalizeToJPEG(data))
+                        let normalized = await Task.detached(priority: .userInitiated) {
+                            PhotoNormalizer.normalizeToJPEG(data)
+                        }.value
+                        assignPhoto(normalized)
                     }
                     galleryItem = nil
                 }

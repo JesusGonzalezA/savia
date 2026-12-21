@@ -1,6 +1,29 @@
 import SwiftUI
 
-/// Botón principal de Savia con área táctil mínima de 44×44 pt y soporte completo de Dynamic Type.
+/// Estilo táctil con relieve 3D tipo Duolingo que se hunde al pulsar.
+/// Respeta la preferencia de accesibilidad Reducir movimiento.
+private struct SaviaTactileButtonStyle: ButtonStyle {
+    let depth: CGFloat
+    let depthColor: Color?
+    let cornerRadius: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed && !reduceMotion
+        return configuration.label
+            .background {
+                if let depthColor {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(depthColor)
+                        .offset(y: pressed ? 0 : depth)
+                }
+            }
+            .offset(y: pressed ? depth : 0)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: configuration.isPressed)
+    }
+}
+
+/// Botón táctil de Savia con relieve inferior sólido, área táctil ≥ 44×44 pt y soporte Dynamic Type.
 public struct SaviaButton: View {
     public enum Variant: Sendable {
         case primary
@@ -30,7 +53,7 @@ public struct SaviaButton: View {
         var font: Font {
             switch self {
             case .regular: SaviaTypography.bodyStrong
-            case .compact: SaviaTypography.subhead.weight(.semibold)
+            case .compact: SaviaTypography.subhead.weight(.bold)
             }
         }
     }
@@ -61,6 +84,7 @@ public struct SaviaButton: View {
     }
 
     public var body: some View {
+        let depth: CGFloat = variant == .ghost ? 0 : SaviaDepth.button
         Button(action: action) {
             HStack(spacing: SaviaSpacing.sm) {
                 if let icon {
@@ -80,16 +104,23 @@ public struct SaviaButton: View {
                 maxWidth: fullWidth ? .infinity : nil,
                 minHeight: size.minHeight
             )
-            .background(backgroundColor, in: Capsule())
+            .background(backgroundColor, in: RoundedRectangle(cornerRadius: SaviaRadius.md, style: .continuous))
             .overlay {
                 if let borderColor {
-                    Capsule()
+                    RoundedRectangle(cornerRadius: SaviaRadius.md, style: .continuous)
                         .strokeBorder(borderColor, lineWidth: SaviaBorder.emphasis)
                 }
             }
-            .contentShape(Capsule())
+            .contentShape(RoundedRectangle(cornerRadius: SaviaRadius.md, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(
+            SaviaTactileButtonStyle(
+                depth: depth,
+                depthColor: depthColor,
+                cornerRadius: SaviaRadius.md
+            )
+        )
+        .padding(.bottom, depth)
         .opacity(isEnabled ? 1 : 0.45)
     }
 
@@ -105,40 +136,27 @@ public struct SaviaButton: View {
     private var backgroundColor: Color {
         switch variant {
         case .primary: SaviaColor.primary
-        case .secondary: SaviaColor.surfaceSubtle
+        case .secondary: SaviaColor.surface
         case .ghost: .clear
         case .destructive: SaviaColor.dangerTint
         }
     }
 
-    private var borderColor: Color? {
+    private var depthColor: Color? {
         switch variant {
-        case .primary, .destructive: nil
-        case .secondary: SaviaColor.border
-        case .ghost: SaviaColor.primary
+        case .primary: SaviaColor.primaryDepth
+        case .secondary: SaviaColor.borderStrong
+        case .ghost: nil
+        case .destructive: SaviaColor.dangerDepth.opacity(0.45)
         }
     }
-}
 
-#Preview("Claro") {
-    VStack(spacing: SaviaSpacing.md) {
-        SaviaButton("Continuar", icon: "checkmark", fullWidth: true) {}
-        SaviaButton("Secundario", variant: .secondary, fullWidth: true) {}
-        SaviaButton("Historial", variant: .ghost, fullWidth: true) {}
-        SaviaButton("Eliminar planta", variant: .destructive, icon: "trash", fullWidth: true) {}
-        SaviaButton("Hecho", size: .compact, icon: "checkmark") {}
+    private var borderColor: Color? {
+        switch variant {
+        case .primary: nil
+        case .secondary: SaviaColor.borderStrong
+        case .ghost: SaviaColor.primary
+        case .destructive: SaviaColor.danger.opacity(0.35)
+        }
     }
-    .padding()
-    .background(SaviaColor.bg)
-}
-
-#Preview("Oscuro + Accesibilidad") {
-    VStack(spacing: SaviaSpacing.md) {
-        SaviaButton("Continuar a fotos", icon: "camera", fullWidth: true) {}
-        SaviaButton("Atrás", variant: .ghost, size: .compact) {}
-    }
-    .padding()
-    .background(SaviaColor.bg)
-    .preferredColorScheme(.dark)
-    .environment(\.dynamicTypeSize, .accessibility2)
 }

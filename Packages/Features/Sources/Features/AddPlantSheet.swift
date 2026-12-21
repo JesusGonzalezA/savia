@@ -492,7 +492,9 @@ struct AddPlantSheet: View {
 
     private func loadPickedPhoto(_ item: PhotosPickerItem) async {
         if let data = try? await item.loadTransferable(type: Data.self) {
-            let normalized = PhotoNormalizer.normalizeToJPEG(data)
+            let normalized = await Task.detached(priority: .userInitiated) {
+                PhotoNormalizer.normalizeToJPEG(data)
+            }.value
             await runIdentification(rawData: normalized)
         }
         pickerItem = nil
@@ -500,13 +502,16 @@ struct AddPlantSheet: View {
     #endif
 
     private func runIdentification(rawData: Data) async {
-        let normalized = PhotoNormalizer.normalizeToJPEG(rawData)
-        photoData = normalized
+        photoData = rawData
         isIdentifying = true
         defer { isIdentifying = false }
         errorMessage = nil
         identificationResult = nil
         do {
+            let normalized = await Task.detached(priority: .userInitiated) {
+                PhotoNormalizer.normalizeToJPEG(rawData)
+            }.value
+            photoData = normalized
             let result = try await store.identifyPlant(rawJPEGData: normalized)
             identificationResult = result
             if !result.isLowConfidence {

@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Banner contextual para consejos, información, avisos o alertas críticas.
-/// Siempre comunica el estado con icono SF Symbol y texto, nunca solo con color.
+/// Banner contextual táctil con medallón de icono y mensaje claro.
 public struct SaviaBanner: View {
     public enum Variant: Sendable {
         case info
@@ -68,11 +67,13 @@ public struct SaviaBanner: View {
             Image(systemName: icon)
                 .font(SaviaTypography.bodyStrong)
                 .foregroundStyle(variant.foregroundColor)
+                .frame(width: 34, height: 34)
+                .background(SaviaColor.surface.opacity(0.85), in: Circle())
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
                 Text(title)
-                    .font(SaviaTypography.subhead.weight(.semibold))
+                    .font(SaviaTypography.bodyStrong)
                     .foregroundStyle(variant.foregroundColor)
                 Text(message)
                     .font(SaviaTypography.subhead)
@@ -88,20 +89,9 @@ public struct SaviaBanner: View {
         )
         .overlay {
             RoundedRectangle(cornerRadius: SaviaRadius.md, style: .continuous)
-                .strokeBorder(variant.foregroundColor.opacity(0.24), lineWidth: SaviaBorder.standard)
+                .strokeBorder(variant.foregroundColor.opacity(0.32), lineWidth: SaviaBorder.standard)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(variant.accessibilityPrefix): \(title). \(message)")
     }
-}
-
-#Preview {
-    VStack(spacing: SaviaSpacing.md) {
-        SaviaBanner(variant: .info, title: "Consejo de foto", message: "Usa luz natural sin flash.", icon: "sun.max.fill")
-        SaviaBanner(variant: .tip, title: "Revisión en 5 días", message: "Compararemos una foto nueva para confirmar mejora.")
-        SaviaBanner(variant: .warning, title: "Helada el martes", message: "Mete el Limonero dentro el lunes por la noche.")
-        SaviaBanner(variant: .danger, title: "Tóxica para mascotas", message: "Puede irritar la boca de perros y gatos.")
-    }
-    .padding()
-    .background(SaviaColor.bg)
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Etiqueta de estado con tono semántico, texto obligatorio e icono SF Symbol opcional.
+/// Etiqueta de estado con borde nítido, tono semántico e icono opcional.
 public struct SaviaBadge: View {
     public enum Tone: Sendable {
         case primary
@@ -47,6 +47,10 @@ public struct SaviaBadge: View {
         .padding(.horizontal, SaviaSpacing.md)
         .padding(.vertical, SaviaSpacing.xs)
         .background(backgroundColor, in: Capsule())
+        .overlay {
+            Capsule()
+                .strokeBorder(foregroundColor.opacity(0.22), lineWidth: SaviaBorder.standard)
+        }
         .accessibilityElement(children: .combine)
     }
 
@@ -69,16 +73,4 @@ public struct SaviaBadge: View {
         case .neutral: SaviaColor.surfaceSubtle
         }
     }
-}
-
-#Preview {
-    VStack(spacing: SaviaSpacing.sm) {
-        SaviaBadge("86% confianza", tone: .primary, icon: "checkmark")
-        SaviaBadge("350 ml", tone: .water, icon: "drop.fill")
-        SaviaBadge("Gravedad media", tone: .warn, showDot: true)
-        SaviaBadge("Tóxica", tone: .danger, icon: "exclamationmark.triangle.fill")
-        SaviaBadge("Opcional", tone: .neutral)
-    }
-    .padding()
-    .background(SaviaColor.bg)
 }

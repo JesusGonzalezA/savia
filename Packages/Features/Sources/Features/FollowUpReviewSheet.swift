@@ -164,7 +164,10 @@ struct FollowUpReviewSheet: View {
                 guard let newItem else { return }
                 Task {
                     if let data = try? await newItem.loadTransferable(type: Data.self) {
-                        controlPhotoData = PhotoNormalizer.normalizeToJPEG(data)
+                        let normalized = await Task.detached(priority: .userInitiated) {
+                            PhotoNormalizer.normalizeToJPEG(data)
+                        }.value
+                        controlPhotoData = normalized
                     }
                     controlPickerItem = nil
                 }

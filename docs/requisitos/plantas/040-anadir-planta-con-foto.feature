@@ -12,6 +12,8 @@ Característica: Añadir una planta con una foto
 
   Escenario: Añado una planta haciéndole una foto con la cámara
     Cuando añado una planta haciendo una foto con la cámara
+    Entonces la cámara nativa se abre al instante sin bloquear la pantalla
+    Y al hacer la foto se procesa en segundo plano mostrando mi vista previa inmediatamente
     Y elijo "Monstera deliciosa" entre las especies propuestas
     Y la coloco en el "Salón"
     Entonces veo la "Monstera deliciosa" en el "Salón" con mi foto

@@ -6,6 +6,12 @@ Característica: Pantalla Hoy con avisos de riego, calendario y marcar como hech
   Quiero ver cada día qué plantas toca regar, consultar un calendario mensual y marcarlas como regadas
   Para llevar el riego al día y planificar la semana en pocos segundos
 
+  Escenario: Ver la cabecera viva con estación, hora del día, luna y temperaturas
+    Dado que tengo registrada mi casa y plantas en Savia
+    Cuando abro la pantalla "Hoy"
+    Entonces veo una cabecera visual que cambia según la estación y la hora del día
+    Y veo la estación actual, la fase lunar con su porcentaje de iluminación, las temperaturas actual, mínima y máxima y el progreso diario de riego
+
   Escenario: Ver la lista "Regar hoy" con cantidad en mililitros y estancia
     Dado que tengo "Moni" en "Salón" (250 ml) y "Poto" en "Dormitorio" (150 ml) con riego para hoy
     Cuando abro la pantalla "Hoy"

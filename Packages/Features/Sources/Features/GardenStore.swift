@@ -151,6 +151,19 @@ public final class GardenStore {
         await notificationScheduler.syncPendingCount(plan.dueToday.count)
     }
 
+    public func currentAtmosphere(now: Date = .now) -> GardenAtmosphere {
+        let latitude = house?.location.latitude ?? 40.42
+        return GardenAtmosphere.current(date: now, latitude: latitude)
+    }
+
+    public func wateredTodayCount(now: Date = .now) -> Int {
+        let calendar = Calendar.current
+        return plants.filter { plant in
+            guard let last = plant.lastWateredAt else { return false }
+            return calendar.isDate(last, inSameDayAs: now)
+        }.count
+    }
+
     public func requestCurrentApproximateLocation() async throws -> ApproximateLocation {
         try await currentLocationProvider.requestApproximateLocation()
     }

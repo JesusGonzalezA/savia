@@ -1,13 +1,11 @@
 import SwiftUI
 
-/// Tarjeta contenedora estándar y en estado seleccionado de Savia.
+/// Tarjeta contenedora con borde nítido y relieve sólido inferior tipo Duolingo.
 public struct SaviaCard<Content: View>: View {
     private let isSelected: Bool
     private let isCompact: Bool
     private let isSubtle: Bool
     private let content: Content
-
-    @Environment(\.colorScheme) private var colorScheme
 
     public init(
         isSelected: Bool = false,
@@ -22,26 +20,27 @@ public struct SaviaCard<Content: View>: View {
     }
 
     public var body: some View {
+        let depth: CGFloat = isSubtle ? 0 : SaviaDepth.card
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(isCompact ? SaviaSpacing.md : SaviaSpacing.lg)
+            .background {
+                if depth > 0 {
+                    RoundedRectangle(cornerRadius: SaviaRadius.lg, style: .continuous)
+                        .fill(depthColor)
+                        .offset(y: depth)
+                }
+            }
             .background(backgroundColor, in: RoundedRectangle(cornerRadius: SaviaRadius.lg, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: SaviaRadius.lg, style: .continuous)
                     .strokeBorder(borderColor, lineWidth: borderWidth)
             }
-            .shadow(
-                color: shouldShowShadow ? SaviaColor.text.opacity(0.06) : .clear,
-                radius: shouldShowShadow ? 10 : 0,
-                x: 0,
-                y: shouldShowShadow ? 4 : 0
-            )
+            .padding(.bottom, depth)
     }
 
     private var backgroundColor: Color {
-        if isSelected {
-            return SaviaColor.primaryTint
-        }
+        if isSelected { return SaviaColor.primaryTint }
         return isSubtle ? SaviaColor.surfaceSubtle : SaviaColor.surface
     }
 
@@ -49,33 +48,11 @@ public struct SaviaCard<Content: View>: View {
         isSelected ? SaviaColor.primary : SaviaColor.border
     }
 
+    private var depthColor: Color {
+        isSelected ? SaviaColor.primary : SaviaColor.borderStrong
+    }
+
     private var borderWidth: CGFloat {
-        isSelected ? SaviaBorder.focus : SaviaBorder.standard
+        isSelected ? SaviaBorder.focus : SaviaBorder.emphasis
     }
-
-    private var shouldShowShadow: Bool {
-        colorScheme == .light && !isSubtle
-    }
-}
-
-#Preview("Claro y Oscuro") {
-    VStack(spacing: SaviaSpacing.md) {
-        SaviaCard {
-            Text("Tarjeta estándar")
-                .font(SaviaTypography.bodyStrong)
-                .foregroundStyle(SaviaColor.text)
-        }
-        SaviaCard(isSelected: true) {
-            Text("Tarjeta seleccionada")
-                .font(SaviaTypography.bodyStrong)
-                .foregroundStyle(SaviaColor.text)
-        }
-        SaviaCard(isCompact: true, isSubtle: true) {
-            Text("Tarjeta sutil compacta")
-                .font(SaviaTypography.subhead)
-                .foregroundStyle(SaviaColor.textMuted)
-        }
-    }
-    .padding()
-    .background(SaviaColor.bg)
 }

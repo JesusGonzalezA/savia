@@ -19,6 +19,8 @@ final class TodayWateringUITests: XCTestCase {
 
         app.tabBars.buttons["Hoy"].tap()
         XCTAssertTrue(app.staticTexts["Regar hoy · 1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Invierno' OR label CONTAINS 'Primavera' OR label CONTAINS 'Verano' OR label CONTAINS 'Otoño'")).firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'iluminada'")).firstMatch.exists)
         XCTAssertTrue(app.staticTexts["Monsti"].exists)
         XCTAssertTrue(app.staticTexts["Salón"].exists)
 

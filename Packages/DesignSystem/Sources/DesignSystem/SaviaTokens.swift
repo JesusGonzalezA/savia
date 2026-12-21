@@ -8,34 +8,46 @@ import AppKit
 
 // MARK: - Colors
 
-/// Paleta semántica "Botánica cálida" sincronizada con `docs/diseno/tokens.json`.
+/// Paleta semántica "Botánica viva y táctil" sincronizada con `docs/diseno/tokens.json`.
 /// Todos los pares cumplen WCAG 2.1 AA en modo claro y oscuro.
 public enum SaviaColor: Sendable {
-    public static let bg = adaptive(light: 0xF6F1E7, dark: 0x141A16)
-    public static let surface = adaptive(light: 0xFFFDF8, dark: 0x1D2620)
-    public static let surfaceSubtle = adaptive(light: 0xEFE7D6, dark: 0x26322A)
+    public static let bg = adaptive(light: 0xF7F3EA, dark: 0x131A15)
+    public static let surface = adaptive(light: 0xFFFDF8, dark: 0x1C261F)
+    public static let surfaceSubtle = adaptive(light: 0xEFE8D8, dark: 0x253329)
 
-    public static let text = adaptive(light: 0x1E2B22, dark: 0xEEF1EC)
-    public static let textMuted = adaptive(light: 0x525F54, dark: 0xA9B5AC)
+    public static let text = adaptive(light: 0x1C2920, dark: 0xF0F4EF)
+    public static let textMuted = adaptive(light: 0x4D5C51, dark: 0xAAB8AE)
 
-    public static let primary = adaptive(light: 0x2F5D46, dark: 0x7FC29B)
-    public static let onPrimary = adaptive(light: 0xFFFFFF, dark: 0x0E1A13)
-    public static let primaryTint = adaptive(light: 0xE5EFE9, dark: 0x1F3629)
+    public static let primary = adaptive(light: 0x2A7B46, dark: 0x68D388)
+    public static let primaryDepth = adaptive(light: 0x1B5730, dark: 0x3DA15C)
+    public static let onPrimary = adaptive(light: 0xFFFFFF, dark: 0x0B1F12)
+    public static let primaryTint = adaptive(light: 0xE2F5E8, dark: 0x1A3624)
 
-    public static let accent = adaptive(light: 0xA64D2B, dark: 0xE5916A)
+    public static let accent = adaptive(light: 0xC45125, dark: 0xF0946E)
+    public static let accentDepth = adaptive(light: 0x943816, dark: 0xC26642)
     public static let onAccent = adaptive(light: 0xFFFFFF, dark: 0x1F120C)
 
-    public static let water = adaptive(light: 0x236082, dark: 0x7DB9DB)
-    public static let waterTint = adaptive(light: 0xE2EEF5, dark: 0x1C303D)
+    public static let water = adaptive(light: 0x1A73A8, dark: 0x6BC2F5)
+    public static let waterDepth = adaptive(light: 0x11527A, dark: 0x3E94C7)
+    public static let waterTint = adaptive(light: 0xDFF1FC, dark: 0x173142)
 
-    public static let warn = adaptive(light: 0x875500, dark: 0xE5B756)
-    public static let warnTint = adaptive(light: 0xF7EBD6, dark: 0x362C17)
+    public static let warn = adaptive(light: 0x9A5B00, dark: 0xF2C14E)
+    public static let warnTint = adaptive(light: 0xFDF0D2, dark: 0x382D14)
 
-    public static let danger = adaptive(light: 0x9E3426, dark: 0xF08A7A)
-    public static let dangerTint = adaptive(light: 0xF9E5E2, dark: 0x3A221F)
+    public static let danger = adaptive(light: 0xB42E22, dark: 0xF58478)
+    public static let dangerDepth = adaptive(light: 0x821E15, dark: 0xC25247)
+    public static let dangerTint = adaptive(light: 0xFCE4E1, dark: 0x3B211E)
 
-    public static let border = adaptive(light: 0xE2D7C3, dark: 0x2E3D33)
-    public static let borderStrong = adaptive(light: 0xC9BA9F, dark: 0x43574A)
+    public static let border = adaptive(light: 0xDFD4BE, dark: 0x2F4035)
+    public static let borderStrong = adaptive(light: 0xC4B497, dark: 0x465E4F)
+
+    fileprivate static func hex(_ value: UInt32) -> Color {
+        Color(
+            red: Double((value >> 16) & 0xFF) / 255.0,
+            green: Double((value >> 8) & 0xFF) / 255.0,
+            blue: Double(value & 0xFF) / 255.0
+        )
+    }
 
     private static func adaptive(light: UInt32, dark: UInt32) -> Color {
         #if canImport(UIKit)
@@ -73,18 +85,149 @@ public enum SaviaColor: Sendable {
     }
 }
 
+// MARK: - Dynamic Sky Palette
+
+public enum SaviaSkyPeriod: String, Sendable, Equatable {
+    case dawn
+    case morning
+    case afternoon
+    case dusk
+    case night
+}
+
+public enum SaviaSeasonTheme: String, Sendable, Equatable {
+    case spring
+    case summer
+    case autumn
+    case winter
+}
+
+public struct SaviaSkyPalette: Sendable {
+    public let gradientTop: Color
+    public let gradientBottom: Color
+    public let depthColor: Color
+    public let celestialColor: Color
+    public let foreground: Color
+    public let pillBackground: Color
+    public let hillBack: Color
+    public let hillFront: Color
+
+    public static func make(period: SaviaSkyPeriod, season: SaviaSeasonTheme) -> SaviaSkyPalette {
+        switch period {
+        case .night:
+            return SaviaSkyPalette(
+                gradientTop: SaviaColor.hex(0x16213E),
+                gradientBottom: SaviaColor.hex(0x23395B),
+                depthColor: SaviaColor.hex(0x0E162B),
+                celestialColor: SaviaColor.hex(0xF6E5A7),
+                foreground: SaviaColor.hex(0xF8F9FA),
+                pillBackground: Color.white.opacity(0.16),
+                hillBack: SaviaColor.hex(0x1E4638),
+                hillFront: SaviaColor.hex(0x17362C)
+            )
+        case .dawn:
+            return SaviaSkyPalette(
+                gradientTop: SaviaColor.hex(0x3D4C84),
+                gradientBottom: SaviaColor.hex(0xB85D6E),
+                depthColor: SaviaColor.hex(0x2A345C),
+                celestialColor: SaviaColor.hex(0xFFD166),
+                foreground: SaviaColor.hex(0xFFFFFF),
+                pillBackground: Color.black.opacity(0.22),
+                hillBack: seasonHillBack(season),
+                hillFront: seasonHillFront(season)
+            )
+        case .dusk:
+            return SaviaSkyPalette(
+                gradientTop: SaviaColor.hex(0x4A306D),
+                gradientBottom: SaviaColor.hex(0xB9553B),
+                depthColor: SaviaColor.hex(0x33204D),
+                celestialColor: SaviaColor.hex(0xFFBE55),
+                foreground: SaviaColor.hex(0xFFFFFF),
+                pillBackground: Color.black.opacity(0.22),
+                hillBack: seasonHillBack(season),
+                hillFront: seasonHillFront(season)
+            )
+        case .morning, .afternoon:
+            switch season {
+            case .spring:
+                return SaviaSkyPalette(
+                    gradientTop: SaviaColor.hex(period == .morning ? 0x227093 : 0x1E6091),
+                    gradientBottom: SaviaColor.hex(0x2E8B57),
+                    depthColor: SaviaColor.hex(0x185038),
+                    celestialColor: SaviaColor.hex(0xFFD166),
+                    foreground: SaviaColor.hex(0xFFFFFF),
+                    pillBackground: Color.black.opacity(0.22),
+                    hillBack: seasonHillBack(season),
+                    hillFront: seasonHillFront(season)
+                )
+            case .summer:
+                return SaviaSkyPalette(
+                    gradientTop: SaviaColor.hex(period == .morning ? 0x1B6CA8 : 0x0F4C81),
+                    gradientBottom: SaviaColor.hex(period == .morning ? 0x2B82A4 : 0x1F6E8C),
+                    depthColor: SaviaColor.hex(0x103F5E),
+                    celestialColor: SaviaColor.hex(0xFFE066),
+                    foreground: SaviaColor.hex(0xFFFFFF),
+                    pillBackground: Color.black.opacity(0.22),
+                    hillBack: seasonHillBack(season),
+                    hillFront: seasonHillFront(season)
+                )
+            case .autumn:
+                return SaviaSkyPalette(
+                    gradientTop: SaviaColor.hex(0x3D5A80),
+                    gradientBottom: SaviaColor.hex(0xA44A2C),
+                    depthColor: SaviaColor.hex(0x6D301C),
+                    celestialColor: SaviaColor.hex(0xFFD166),
+                    foreground: SaviaColor.hex(0xFFFFFF),
+                    pillBackground: Color.black.opacity(0.22),
+                    hillBack: seasonHillBack(season),
+                    hillFront: seasonHillFront(season)
+                )
+            case .winter:
+                return SaviaSkyPalette(
+                    gradientTop: SaviaColor.hex(0x274C77),
+                    gradientBottom: SaviaColor.hex(0x3C6E71),
+                    depthColor: SaviaColor.hex(0x1B3552),
+                    celestialColor: SaviaColor.hex(0xF6F0D8),
+                    foreground: SaviaColor.hex(0xFFFFFF),
+                    pillBackground: Color.black.opacity(0.24),
+                    hillBack: seasonHillBack(season),
+                    hillFront: seasonHillFront(season)
+                )
+            }
+        }
+    }
+
+    private static func seasonHillBack(_ season: SaviaSeasonTheme) -> Color {
+        switch season {
+        case .spring: SaviaColor.hex(0x2F855A)
+        case .summer: SaviaColor.hex(0x24724E)
+        case .autumn: SaviaColor.hex(0x8C4A27)
+        case .winter: SaviaColor.hex(0x32575B)
+        }
+    }
+
+    private static func seasonHillFront(_ season: SaviaSeasonTheme) -> Color {
+        switch season {
+        case .spring: SaviaColor.hex(0x1F5E3F)
+        case .summer: SaviaColor.hex(0x185237)
+        case .autumn: SaviaColor.hex(0x63331A)
+        case .winter: SaviaColor.hex(0x223E42)
+        }
+    }
+}
+
 // MARK: - Typography
 
-/// Escala tipográfica escalable con Dynamic Type (`.serif` para títulos, `.default` para cuerpo).
+/// Escala tipográfica redondeada escalable con Dynamic Type (`.rounded`, enérgica y cercana).
 public enum SaviaTypography: Sendable {
-    public static let display: Font = .system(.largeTitle, design: .serif, weight: .semibold)
-    public static let title: Font = .system(.title2, design: .serif, weight: .semibold)
-    public static let headline: Font = .system(.title3, design: .serif, weight: .semibold)
-    public static let bodyStrong: Font = .system(.callout, design: .default, weight: .semibold)
-    public static let body: Font = .system(.subheadline, design: .default, weight: .regular)
-    public static let subhead: Font = .system(.footnote, design: .default, weight: .regular)
-    public static let caption: Font = .system(.caption, design: .default, weight: .semibold)
-    public static let micro: Font = .system(.caption2, design: .default, weight: .semibold)
+    public static let display: Font = .system(.largeTitle, design: .rounded, weight: .heavy)
+    public static let title: Font = .system(.title2, design: .rounded, weight: .bold)
+    public static let headline: Font = .system(.title3, design: .rounded, weight: .bold)
+    public static let bodyStrong: Font = .system(.callout, design: .rounded, weight: .bold)
+    public static let body: Font = .system(.subheadline, design: .rounded, weight: .medium)
+    public static let subhead: Font = .system(.footnote, design: .rounded, weight: .regular)
+    public static let caption: Font = .system(.caption, design: .rounded, weight: .bold)
+    public static let micro: Font = .system(.caption2, design: .rounded, weight: .bold)
 }
 
 // MARK: - Spacing
@@ -113,9 +256,17 @@ public enum SaviaRadius: Sendable {
 // MARK: - Border
 
 public enum SaviaBorder: Sendable {
-    public static let standard: CGFloat = 1
-    public static let emphasis: CGFloat = 1.5
+    public static let standard: CGFloat = 1.5
+    public static let emphasis: CGFloat = 2.0
     public static let focus: CGFloat = 2.5
+}
+
+// MARK: - Depth (3D Tactile Edge)
+
+public enum SaviaDepth: Sendable {
+    public static let chip: CGFloat = 2
+    public static let card: CGFloat = 3
+    public static let button: CGFloat = 4
 }
 
 // MARK: - Touch Target

@@ -24,6 +24,7 @@ public struct TodayTabView: View {
                 VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
                     if let house = store.house {
                         weatherCard(house: house)
+                        dailyProgressCard
                         modeSelector
                         if displayMode == .today {
                             followUpsSection
@@ -37,7 +38,8 @@ public struct TodayTabView: View {
                         SaviaEmptyState(
                             icon: "house",
                             title: "Bienvenido a Savia",
-                            message: "Empieza registrando tu casa en la pestaña Casa para recibir consejos de riego adaptados a tu clima."
+                            message: "Empieza registrando tu casa en la pestaña Casa para recibir consejos de riego adaptados a tu clima.",
+                            mood: .happy
                         )
                     }
                 }
@@ -121,35 +123,70 @@ public struct TodayTabView: View {
             expectedRainMillimetersTomorrow: 0,
             evapotranspirationMillimeters: 2.5
         )
-        let rainExpected = weather.expectedRainMillimetersTomorrow >= WateringEngine.sufficientRainMillimeters
+        let atmosphere = store.currentAtmosphere()
+        let period: SaviaSkyPeriod = switch atmosphere.timeOfDay {
+        case .dawn: .dawn
+        case .morning: .morning
+        case .afternoon: .afternoon
+        case .dusk: .dusk
+        case .night: .night
+        }
+        let seasonTheme: SaviaSeasonTheme = switch atmosphere.season {
+        case .spring: .spring
+        case .summer: .summer
+        case .autumn: .autumn
+        case .winter: .winter
+        }
+        let mood: SaviaSproutMascot.Mood = {
+            if atmosphere.timeOfDay == .night { return .sleepy }
+            if store.plants.isEmpty { return .curious }
+            if store.todayPlan.dueToday.isEmpty { return .celebrating }
+            return .watering
+        }()
 
-        SaviaCard(isCompact: true) {
-            HStack(spacing: SaviaSpacing.md) {
-                Text("\(Int(weather.temperatureCelsius.rounded()))°")
-                    .font(SaviaTypography.display)
-                    .foregroundStyle(SaviaColor.text)
+        SaviaSkyHero(
+            zoneLabel: house.location.zoneLabel,
+            greeting: atmosphere.timeOfDay.greeting,
+            period: period,
+            periodLabel: atmosphere.timeOfDay.displayName,
+            periodIcon: atmosphere.timeOfDay.icon,
+            seasonTheme: seasonTheme,
+            seasonLabel: atmosphere.seasonDisplayName,
+            seasonIcon: atmosphere.seasonIcon,
+            moonLabel: atmosphere.moon.phase.displayName,
+            moonSymbol: atmosphere.moon.phase.sfSymbol,
+            moonIlluminationPercent: atmosphere.moon.illuminationPercent,
+            moonTip: atmosphere.moon.phase.gardeningTip,
+            temperatureCelsius: Int(weather.temperatureCelsius.rounded()),
+            minTemperatureCelsius: Int(weather.minTemperatureCelsius.rounded()),
+            maxTemperatureCelsius: Int(weather.maxTemperatureCelsius.rounded()),
+            humidityPercent: weather.relativeHumidityPercent.map { Int($0.rounded()) },
+            rainMillimeters: weather.expectedRainMillimetersTomorrow,
+            mascotMood: mood
+        )
+    }
 
+    @ViewBuilder
+    private var dailyProgressCard: some View {
+        let done = store.wateredTodayCount()
+        let total = done + store.todayPlan.dueToday.count
+        if !store.plants.isEmpty && total > 0 {
+            let ratio = Double(done) / Double(total)
+            SaviaCard(isCompact: true) {
                 VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
-                    Text(house.location.zoneLabel)
-                        .font(SaviaTypography.bodyStrong)
-                        .foregroundStyle(SaviaColor.text)
-                    let rainText = rainExpected
-                        ? "Lluvia prevista mañana · \(Int(weather.expectedRainMillimetersTomorrow.rounded())) l/m²"
-                        : "Sin lluvia significativa prevista"
-                    let humidityText = weather.relativeHumidityPercent.map { " · \(Int($0.rounded()))% humedad" } ?? ""
-                    Text("\(rainText)\(humidityText)")
-                        .font(SaviaTypography.subhead)
-                        .foregroundStyle(rainExpected ? SaviaColor.water : SaviaColor.textMuted)
+                    HStack {
+                        Text(done == total ? "¡Todas regadas hoy!" : "Riego de hoy")
+                            .font(SaviaTypography.bodyStrong)
+                            .foregroundStyle(SaviaColor.text)
+                        Spacer()
+                        Text("\(done) de \(total)")
+                            .font(SaviaTypography.caption)
+                            .foregroundStyle(SaviaColor.primary)
+                    }
+                    SaviaProgressBar(value: ratio, label: "Progreso diario de riego")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Image(systemName: rainExpected ? "cloud.rain.fill" : "sun.max.fill")
-                    .font(SaviaTypography.title)
-                    .foregroundStyle(rainExpected ? SaviaColor.water : SaviaColor.warn)
-                    .accessibilityHidden(true)
             }
         }
-        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -165,7 +202,8 @@ public struct TodayTabView: View {
             SaviaEmptyState(
                 icon: "checkmark.circle",
                 title: "Hoy no toca regar ninguna planta",
-                message: upcomingMessage(for: plan.nextUpcomingDate)
+                message: upcomingMessage(for: plan.nextUpcomingDate),
+                mood: .celebrating
             )
         } else {
             if !plan.dueToday.isEmpty {
