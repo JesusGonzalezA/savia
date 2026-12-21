@@ -123,5 +123,32 @@ struct SwiftDataRepositoryTests {
         #expect(await repo.fetchDiagnoses(forPlant: nil).isEmpty)
         #expect(await repo.fetchCareGuide(forScientificName: "Calathea orbifolia") == nil)
     }
+
+    @Test("Lista de deseos persiste, deduplica por especie y se borra en SwiftData (@REQ-053)")
+    func wishlistPersistenceLifecycle() async throws {
+        let repo = try SwiftDataGardenRepository.makeInMemoryForTesting()
+        let species = try Species(scientificName: "Monstera deliciosa", commonName: "Costilla de Adán")
+        let other = try Species(scientificName: "Salvia rosmarinus", commonName: "Romero")
+
+        let first = WishlistItem(species: species, note: "Vivero sur", createdAt: Date(timeIntervalSince1970: 100))
+        try await repo.saveWishlistItem(first)
+        try await repo.saveWishlistItem(WishlistItem(species: species, photoData: Data([0xAA, 0xBB]), note: "Actualizada", createdAt: Date(timeIntervalSince1970: 200)))
+        try await repo.saveWishlistItem(WishlistItem(species: other, createdAt: Date(timeIntervalSince1970: 300)))
+
+        var items = await repo.fetchWishlist()
+        #expect(items.count == 2)
+        #expect(items.first?.species.scientificName == "Salvia rosmarinus")
+        let savedMonstera = try #require(items.first { $0.species.scientificName == "Monstera deliciosa" })
+        #expect(savedMonstera.id == first.id)
+        #expect(savedMonstera.photoData == Data([0xAA, 0xBB]))
+        #expect(savedMonstera.note == "Actualizada")
+
+        await repo.deleteWishlistItem(id: savedMonstera.id)
+        items = await repo.fetchWishlist()
+        #expect(items.count == 1)
+
+        await repo.deleteAllWishlist()
+        #expect(await repo.fetchWishlist().isEmpty)
+    }
 }
 #endif

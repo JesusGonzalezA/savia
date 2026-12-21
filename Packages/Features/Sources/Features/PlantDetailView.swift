@@ -127,6 +127,7 @@ struct PlantDetailView: View {
                     PlantThumbnail(photoData: plant.photoData, size: 76)
 
                     VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                        let habitat = store.speciesHabitat(for: plant.species.scientificName)
                         Text(displayName)
                             .font(SaviaTypography.title)
                             .foregroundStyle(SaviaColor.text)
@@ -139,7 +140,17 @@ struct PlantDetailView: View {
                                     .font(SaviaTypography.caption)
                                     .foregroundStyle(SaviaColor.primary)
                                     .accessibilityHidden(true)
-                                Text(room.name)
+                                Text("\(room.name) · \(habitat.displayName)")
+                                    .font(SaviaTypography.bodyStrong)
+                                    .foregroundStyle(SaviaColor.primary)
+                            }
+                        } else {
+                            HStack(spacing: SaviaSpacing.xs) {
+                                Image(systemName: habitat.iconName)
+                                    .font(SaviaTypography.caption)
+                                    .foregroundStyle(SaviaColor.primary)
+                                    .accessibilityHidden(true)
+                                Text(habitat.displayName)
                                     .font(SaviaTypography.bodyStrong)
                                     .foregroundStyle(SaviaColor.primary)
                             }
@@ -365,10 +376,25 @@ struct PlantDetailView: View {
     }
 
     private func careSection(plant: Plant) -> some View {
-        VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+        let needs = SpeciesEnvironmentNeeds.forSpecies(plant.species.scientificName)
+        return VStack(alignment: .leading, spacing: SaviaSpacing.md) {
             Text("Cuidados")
                 .font(SaviaTypography.headline)
                 .foregroundStyle(SaviaColor.text)
+
+            HStack(alignment: .top, spacing: SaviaSpacing.sm) {
+                careCard(
+                    title: "Hábitat",
+                    icon: needs.habitat.iconName,
+                    value: needs.habitat.displayName
+                )
+                careCard(
+                    title: "Clima frío",
+                    icon: "snowflake",
+                    value: needs.coldSensitive ? "Sensible al frío" : "Resiste heladas leves"
+                )
+            }
+            .fixedSize(horizontal: false, vertical: true)
 
             if isLoadingCare {
                 ProgressView("Preparando ficha de cuidados...")

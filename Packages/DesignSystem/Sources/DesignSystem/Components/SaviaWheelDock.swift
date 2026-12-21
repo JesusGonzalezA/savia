@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 #endif
 
-/// Elemento de navegación para la rueda botánica `SaviaWheelDock`.
+/// Elemento de navegación para la rueda botánica giratoria `SaviaWheelDock`.
 public struct SaviaWheelTabItem: Identifiable, Equatable, Sendable {
     public let id: String
     public let title: String
@@ -18,14 +18,21 @@ public struct SaviaWheelTabItem: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Barra de navegación en forma de rueda/brújula botánica táctil (100% opaca y alto contraste).
-/// Admite tanto toque directo en cada medallón como deslizar el dedo horizontalmente sobre la rueda.
+/// Rueda botánica giratoria real con coordenadas polares, giro 1:1 al arrastrar,
+/// inercia ligera, marcas/radios que rotan físicamente y háptico de retén.
 public struct SaviaWheelDock: View {
     private let items: [SaviaWheelTabItem]
     @Binding private var selectedID: String
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var lastHapticID: String?
+    @State private var liveDragDegrees: Double = 0
+    @State private var previewIndex: Int?
+
+    private let dockHeight: CGFloat = 108
+    private let wheelRadius: CGFloat = 250
+    private let medallionRadius: CGFloat = 224
+    private let wheelCenterY: CGFloat = 262
+    private let slotStepDegrees: Double = 13.5
 
     public init(items: [SaviaWheelTabItem], selectedID: Binding<String>) {
         self.items = items
@@ -44,96 +51,152 @@ public struct SaviaWheelDock: View {
         items.firstIndex { $0.id == selectedID } ?? 0
     }
 
-    private var dialAngleDegrees: Double {
-        guard items.count > 1 else { return 0 }
-        let normalized = (Double(selectedIndex) / Double(items.count - 1)) * 2.0 - 1.0
-        return normalized * 30.0
+    private func baseAngle(for index: Int) -> Double {
+        let mid = Double(items.count - 1) / 2.0
+        return (Double(index) - mid) * slotStepDegrees
+    }
+
+    private var baseWheelDegrees: Double {
+        -baseAngle(for: selectedIndex) * 0.40
+    }
+
+    private var effectiveWheelDegrees: Double {
+        baseWheelDegrees + liveDragDegrees
+    }
+
+    private var highlightedIndex: Int {
+        previewIndex ?? selectedIndex
     }
 
     public var body: some View {
-        let dockHeight: CGFloat = 84
         GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                // Base 3D táctil desplazada hacia abajo para efecto de botón de juego
-                SaviaWheelArchShape(archRise: 14, bottomCornerRadius: SaviaRadius.xl)
+            let midX = geo.size.width / 2
+
+            ZStack {
+                // Disco circular 3D giratorio que asoma desde abajo
+                Circle()
                     .fill(SaviaColor.borderStrong)
-                    .offset(y: SaviaDepth.button)
+                    .frame(width: wheelRadius * 2, height: wheelRadius * 2)
+                    .position(x: midX, y: wheelCenterY + 3.5)
 
-                // Superficie sólida principal de la rueda
-                SaviaWheelArchShape(archRise: 14, bottomCornerRadius: SaviaRadius.xl)
+                Circle()
                     .fill(SaviaColor.surface)
+                    .frame(width: wheelRadius * 2, height: wheelRadius * 2)
                     .overlay {
-                        dialOverlay
-                            .clipShape(SaviaWheelArchShape(archRise: 14, bottomCornerRadius: SaviaRadius.xl))
-                            .allowsHitTesting(false)
+                        rotatingCompassDial
                     }
                     .overlay {
-                        SaviaWheelArchShape(archRise: 14, bottomCornerRadius: SaviaRadius.xl)
-                            .strokeBorder(SaviaColor.borderStrong, lineWidth: SaviaBorder.emphasis)
+                        Circle()
+                            .strokeBorder(SaviaColor.borderStrong, lineWidth: 2.5)
                     }
-                    .shadow(color: Color.black.opacity(0.22), radius: 14, x: 0, y: 6)
+                    .shadow(color: Color.black.opacity(0.20), radius: 14, x: 0, y: -2)
+                    .position(x: midX, y: wheelCenterY)
 
-                // Medallones dispuestos sobre la curva de la rueda
-                HStack(spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        wheelButton(item: item, index: index)
-                    }
+                // Indicador esmeralda fijo en el ápice superior de la rueda
+                ApexPointerShape()
+                    .fill(SaviaColor.primary)
+                    .frame(width: 14, height: 9)
+                    .shadow(color: SaviaColor.primaryDepth.opacity(0.4), radius: 2, x: 0, y: 1)
+                    .position(x: midX, y: 6)
+                    .allowsHitTesting(false)
+
+                // Medallones colocados por coordenadas polares reales sobre el aro giratorio
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    let thetaDeg = baseAngle(for: index) + effectiveWheelDegrees
+                    let thetaRad = thetaDeg * .pi / 180.0
+                    let x = midX + sin(thetaRad) * medallionRadius
+                    let y = wheelCenterY - cos(thetaRad) * medallionRadius
+                    let isHighlighted = (index == highlightedIndex)
+                    let isActuallySelected = (item.id == selectedID)
+
+                    wheelMedallion(
+                        item: item,
+                        index: index,
+                        isHighlighted: isHighlighted,
+                        isActuallySelected: isActuallySelected,
+                        tiltDegrees: thetaDeg * 0.25
+                    )
+                    .position(x: x, y: y + (isHighlighted ? -4 : 3))
                 }
-                .padding(.horizontal, SaviaSpacing.sm)
-                .padding(.bottom, 10)
             }
             .frame(width: geo.size.width, height: dockHeight)
+            .clipped()
             .contentShape(Rectangle())
             .simultaneousGesture(
-                DragGesture(minimumDistance: 14)
+                DragGesture(minimumDistance: 10)
                     .onChanged { value in
-                        let width = max(geo.size.width, 1)
-                        let fraction = min(max(value.location.x / width, 0), 0.9999)
-                        let targetIndex = Int(fraction * CGFloat(items.count))
-                        guard items.indices.contains(targetIndex) else { return }
-                        let targetID = items[targetIndex].id
-                        if targetID != selectedID {
-                            select(id: targetID, triggerHaptic: true)
+                        let rawDegrees = (Double(value.translation.width) / Double(medallionRadius)) * (180.0 / .pi)
+                        let maxLeft = -(Double(items.count - 1 - selectedIndex) * slotStepDegrees) - 6.0
+                        let maxRight = (Double(selectedIndex) * slotStepDegrees) + 6.0
+                        let clamped: Double
+                        if rawDegrees < maxLeft {
+                            clamped = maxLeft + (rawDegrees - maxLeft) * 0.25
+                        } else if rawDegrees > maxRight {
+                            clamped = maxRight + (rawDegrees - maxRight) * 0.25
+                        } else {
+                            clamped = rawDegrees
+                        }
+                        liveDragDegrees = clamped
+
+                        let stepDelta = Int((-rawDegrees / slotStepDegrees).rounded())
+                        let candidate = min(max(selectedIndex + stepDelta, 0), items.count - 1)
+                        if candidate != previewIndex {
+                            previewIndex = candidate
+                            triggerSelectionHaptic()
                         }
                     }
-                    .onEnded { _ in
-                        lastHapticID = nil
+                    .onEnded { value in
+                        let predictedDegrees = (Double(value.predictedEndTranslation.width) / Double(medallionRadius)) * (180.0 / .pi)
+                        let rawDelta = Int((-predictedDegrees / slotStepDegrees).rounded())
+                        let clampedDelta = min(max(rawDelta, -3), 3)
+                        let targetIndex = min(max(selectedIndex + clampedDelta, 0), items.count - 1)
+                        let targetID = items[targetIndex].id
+
+                        if shouldAnimate {
+                            withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
+                                liveDragDegrees = 0
+                                previewIndex = nil
+                                selectedID = targetID
+                            }
+                        } else {
+                            liveDragDegrees = 0
+                            previewIndex = nil
+                            selectedID = targetID
+                        }
+
+                        if targetIndex != selectedIndex {
+                            triggerImpactHaptic()
+                        }
                     }
             )
         }
-        .frame(maxWidth: 344, minHeight: dockHeight, maxHeight: dockHeight)
-        .padding(.horizontal, SaviaSpacing.md)
-        .padding(.top, 10)
-        .padding(.bottom, 6)
+        .frame(maxWidth: 390, minHeight: dockHeight, maxHeight: dockHeight)
     }
 
-    private var dialOverlay: some View {
+    private var rotatingCompassDial: some View {
         Canvas { context, size in
-            let center = CGPoint(x: size.width / 2, y: size.height + 112)
-            let outerRadius: CGFloat = 158
-            let innerTickRadius: CGFloat = 148
-            let outerTickRadius: CGFloat = 156
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            let ringRadius = wheelRadius - 14
+            let innerRadius = wheelRadius - 62
 
-            // Arco guía fino de brújula
-            var arc = Path()
-            arc.addArc(
-                center: center,
-                radius: outerRadius,
-                startAngle: .degrees(-128),
-                endAngle: .degrees(-52),
-                clockwise: false
-            )
-            context.stroke(arc, with: .color(SaviaColor.border), lineWidth: 1.5)
+            // Anillo interior guía
+            var ring = Path()
+            ring.addEllipse(in: CGRect(
+                x: center.x - ringRadius,
+                y: center.y - ringRadius,
+                width: ringRadius * 2,
+                height: ringRadius * 2
+            ))
+            context.stroke(ring, with: .color(SaviaColor.border), lineWidth: 1.5)
 
-            // Marcas de grado rotativas
-            let totalTicks = 24
-            for i in 0...totalTicks {
-                let baseDeg = -132.0 + (Double(i) / Double(totalTicks)) * 84.0
-                let rad = (baseDeg + dialAngleDegrees * 0.45) * .pi / 180.0
+            // 48 marcas de grado en la corona
+            let totalTicks = 48
+            for i in 0..<totalTicks {
+                let rad = (Double(i) * (360.0 / Double(totalTicks))) * .pi / 180.0
                 let isMajor = i % 4 == 0
-                let r1 = isMajor ? innerTickRadius - 4 : innerTickRadius
+                let r1 = isMajor ? ringRadius - 12 : ringRadius - 6
                 let p1 = CGPoint(x: center.x + cos(rad) * r1, y: center.y + sin(rad) * r1)
-                let p2 = CGPoint(x: center.x + cos(rad) * outerTickRadius, y: center.y + sin(rad) * outerTickRadius)
+                let p2 = CGPoint(x: center.x + cos(rad) * ringRadius, y: center.y + sin(rad) * ringRadius)
                 var tick = Path()
                 tick.move(to: p1)
                 tick.addLine(to: p2)
@@ -144,40 +207,41 @@ public struct SaviaWheelDock: View {
                 )
             }
 
-            // Indicador esmeralda giratorio apuntando a la pestaña activa
-            let pointerRad = (-90.0 + dialAngleDegrees) * .pi / 180.0
-            let tip = CGPoint(x: center.x + cos(pointerRad) * 165, y: center.y + sin(pointerRad) * 165)
-            let perp = pointerRad + .pi / 2
-            let leftBase = CGPoint(
-                x: center.x + cos(pointerRad) * 155 + cos(perp) * 5.5,
-                y: center.y + sin(pointerRad) * 155 + sin(perp) * 5.5
-            )
-            let rightBase = CGPoint(
-                x: center.x + cos(pointerRad) * 155 - cos(perp) * 5.5,
-                y: center.y + sin(pointerRad) * 155 - sin(perp) * 5.5
-            )
-            var pointer = Path()
-            pointer.move(to: tip)
-            pointer.addLine(to: leftBase)
-            pointer.addLine(to: rightBase)
-            pointer.closeSubpath()
-            context.fill(pointer, with: .color(SaviaColor.primary.opacity(0.85)))
+            // Radios botánicos suaves cada 15° para hacer evidente el giro físico
+            for i in 0..<24 {
+                let rad = (Double(i) * 15.0) * .pi / 180.0
+                let p1 = CGPoint(x: center.x + cos(rad) * innerRadius, y: center.y + sin(rad) * innerRadius)
+                let p2 = CGPoint(x: center.x + cos(rad) * (ringRadius - 16), y: center.y + sin(rad) * (ringRadius - 16))
+                var spoke = Path()
+                spoke.move(to: p1)
+                spoke.addLine(to: p2)
+                context.stroke(
+                    spoke,
+                    with: .color(SaviaColor.border.opacity(i % 2 == 0 ? 0.55 : 0.25)),
+                    lineWidth: 1
+                )
+            }
         }
-        .animation(shouldAnimate ? .spring(response: 0.34, dampingFraction: 0.78) : nil, value: selectedID)
+        .rotationEffect(.degrees(effectiveWheelDegrees))
+        .animation(shouldAnimate && previewIndex == nil ? .spring(response: 0.36, dampingFraction: 0.78) : nil, value: effectiveWheelDegrees)
+        .allowsHitTesting(false)
     }
 
-    private func wheelButton(item: SaviaWheelTabItem, index: Int) -> some View {
-        let isSelected = item.id == selectedID
-        let arcOffset: CGFloat = (index == 0 || index == items.count - 1) ? 3 : -5
-        let liftOffset: CGFloat = isSelected ? -6 : 0
-        let circleSize: CGFloat = isSelected ? 48 : 42
+    private func wheelMedallion(
+        item: SaviaWheelTabItem,
+        index: Int,
+        isHighlighted: Bool,
+        isActuallySelected: Bool,
+        tiltDegrees: Double
+    ) -> some View {
+        let circleSize: CGFloat = isHighlighted ? 46 : 40
 
         return Button {
-            select(id: item.id, triggerHaptic: true)
+            selectByTap(item.id)
         } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: 3) {
                 ZStack {
-                    if isSelected {
+                    if isHighlighted {
                         Circle()
                             .fill(SaviaColor.primaryDepth)
                             .frame(width: circleSize, height: circleSize)
@@ -185,107 +249,76 @@ public struct SaviaWheelDock: View {
                     }
 
                     Circle()
-                        .fill(isSelected ? SaviaColor.primary : SaviaColor.surfaceSubtle)
+                        .fill(isHighlighted ? SaviaColor.primary : SaviaColor.surfaceSubtle)
                         .frame(width: circleSize, height: circleSize)
                         .overlay {
                             Circle()
                                 .strokeBorder(
-                                    isSelected ? SaviaColor.primaryDepth.opacity(0.45) : SaviaColor.border,
-                                    lineWidth: isSelected ? 1.5 : 1.5
+                                    isHighlighted ? SaviaColor.primaryDepth.opacity(0.45) : SaviaColor.border,
+                                    lineWidth: 1.5
                                 )
                         }
 
-                    Image(systemName: isSelected ? item.selectedIcon : item.icon)
-                        .font(.system(size: isSelected ? 19 : 17, weight: .bold, design: .rounded))
-                        .foregroundStyle(isSelected ? SaviaColor.onPrimary : SaviaColor.textMuted)
+                    Image(systemName: isHighlighted ? item.selectedIcon : item.icon)
+                        .font(.system(size: isHighlighted ? 18 : 16, weight: .bold, design: .rounded))
+                        .foregroundStyle(isHighlighted ? SaviaColor.onPrimary : SaviaColor.textMuted)
                 }
-                .frame(height: 50, alignment: .bottom)
+                .frame(width: 48, height: 48, alignment: .bottom)
 
                 Text(item.title)
                     .font(SaviaTypography.micro)
-                    .foregroundStyle(isSelected ? SaviaColor.primary : SaviaColor.textMuted)
+                    .foregroundStyle(isHighlighted ? SaviaColor.primary : SaviaColor.textMuted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .offset(y: arcOffset + liftOffset)
+            .frame(minWidth: 52, minHeight: 58)
+            .rotationEffect(.degrees(tiltDegrees))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .animation(shouldAnimate ? .spring(response: 0.30, dampingFraction: 0.72) : nil, value: isSelected)
+        .animation(shouldAnimate && previewIndex == nil ? .spring(response: 0.34, dampingFraction: 0.76) : nil, value: isHighlighted)
         .accessibilityLabel(item.title)
         .accessibilityIdentifier("savia_tab_\(item.id)")
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-        .accessibilityHint("Pestaña \(index + 1) de \(items.count)")
+        .accessibilityAddTraits(isActuallySelected ? [.isSelected] : [])
+        .accessibilityHint("Pestaña \(index + 1) de \(items.count). Desliza horizontalmente para girar la rueda.")
     }
 
-    private func select(id: String, triggerHaptic: Bool) {
+    private func selectByTap(_ id: String) {
         if shouldAnimate {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.76)) {
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
+                liveDragDegrees = 0
+                previewIndex = nil
                 selectedID = id
             }
         } else {
+            liveDragDegrees = 0
+            previewIndex = nil
             selectedID = id
         }
+        triggerImpactHaptic()
+    }
 
+    private func triggerSelectionHaptic() {
         #if os(iOS)
-        if triggerHaptic && !isUITestMode && lastHapticID != id {
-            lastHapticID = id
-            let generator = UIImpactFeedbackGenerator(style: .light)
-            generator.impactOccurred()
-        }
+        guard !isUITestMode else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+        #endif
+    }
+
+    private func triggerImpactHaptic() {
+        #if os(iOS)
+        guard !isUITestMode else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
         #endif
     }
 }
 
-/// Forma de arco suave superior para el cuerpo sólido de la rueda de navegación.
-private struct SaviaWheelArchShape: InsettableShape {
-    let archRise: CGFloat
-    let bottomCornerRadius: CGFloat
-    var insetAmount: CGFloat = 0
-
-    func inset(by amount: CGFloat) -> SaviaWheelArchShape {
-        var copy = self
-        copy.insetAmount += amount
-        return copy
-    }
-
+private struct ApexPointerShape: Shape {
     func path(in rect: CGRect) -> Path {
-        let r = rect.insetBy(dx: insetAmount, dy: insetAmount)
-        let cr = min(bottomCornerRadius, r.height * 0.45)
-        let topSideY = r.minY + archRise
-
         var path = Path()
-        path.move(to: CGPoint(x: r.minX + cr, y: r.maxY))
-        path.addLine(to: CGPoint(x: r.maxX - cr, y: r.maxY))
-        path.addArc(
-            center: CGPoint(x: r.maxX - cr, y: r.maxY - cr),
-            radius: cr,
-            startAngle: .degrees(90),
-            endAngle: .degrees(0),
-            clockwise: true
-        )
-        path.addLine(to: CGPoint(x: r.maxX, y: topSideY + cr * 0.65))
-        path.addQuadCurve(
-            to: CGPoint(x: r.maxX - cr * 0.7, y: topSideY),
-            control: CGPoint(x: r.maxX, y: topSideY)
-        )
-        path.addQuadCurve(
-            to: CGPoint(x: r.minX + cr * 0.7, y: topSideY),
-            control: CGPoint(x: r.midX, y: r.minY - archRise * 0.35)
-        )
-        path.addQuadCurve(
-            to: CGPoint(x: r.minX, y: topSideY + cr * 0.65),
-            control: CGPoint(x: r.minX, y: topSideY)
-        )
-        path.addLine(to: CGPoint(x: r.minX, y: r.maxY - cr))
-        path.addArc(
-            center: CGPoint(x: r.minX + cr, y: r.maxY - cr),
-            radius: cr,
-            startAngle: .degrees(180),
-            endAngle: .degrees(90),
-            clockwise: true
-        )
+        path.move(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
         path.closeSubpath()
         return path
     }

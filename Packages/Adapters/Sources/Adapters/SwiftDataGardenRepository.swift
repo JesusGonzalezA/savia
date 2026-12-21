@@ -275,18 +275,57 @@ final class CareGuideRecord {
     }
 }
 
+@Model
+final class WishlistRecord {
+    @Attribute(.unique) var id: UUID
+    @Attribute(.unique) var normalizedSpeciesKey: String
+    var scientificName: String
+    var commonName: String?
+    @Attribute(.externalStorage) var photoData: Data?
+    var note: String?
+    var createdAt: Date
+
+    init(normalizedSpeciesKey: String, from item: WishlistItem) {
+        self.id = item.id
+        self.normalizedSpeciesKey = normalizedSpeciesKey
+        self.scientificName = item.species.scientificName
+        self.commonName = item.species.commonName
+        self.photoData = item.photoData
+        self.note = item.note
+        self.createdAt = item.createdAt
+    }
+
+    func apply(from item: WishlistItem) {
+        self.scientificName = item.species.scientificName
+        self.commonName = item.species.commonName
+        self.photoData = item.photoData ?? self.photoData
+        self.note = item.note ?? self.note
+    }
+
+    func toDomain() throws -> WishlistItem {
+        let species = try Species(scientificName: scientificName, commonName: commonName)
+        return WishlistItem(
+            id: id,
+            species: species,
+            photoData: photoData,
+            note: note,
+            createdAt: createdAt
+        )
+    }
+}
+
 /// Repositorio local persistente basado en SwiftData (#21).
 @ModelActor
 public actor SwiftDataGardenRepository: GardenRepository {
     public static func makePersistent() throws -> SwiftDataGardenRepository {
-        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self, CareGuideRecord.self])
+        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self, CareGuideRecord.self, WishlistRecord.self])
         let configuration = ModelConfiguration("Savia", schema: schema, isStoredInMemoryOnly: false)
         let container = try ModelContainer(for: schema, configurations: [configuration])
         return SwiftDataGardenRepository(modelContainer: container)
     }
 
     public static func makeInMemoryForTesting() throws -> SwiftDataGardenRepository {
-        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self, CareGuideRecord.self])
+        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self, CareGuideRecord.self, WishlistRecord.self])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: schema, configurations: [configuration])
         return SwiftDataGardenRepository(modelContainer: container)
@@ -334,6 +373,9 @@ public actor SwiftDataGardenRepository: GardenRepository {
         }
         if let guides = try? modelContext.fetch(FetchDescriptor<CareGuideRecord>()) {
             guides.forEach { modelContext.delete($0) }
+        }
+        if let wishlist = try? modelContext.fetch(FetchDescriptor<WishlistRecord>()) {
+            wishlist.forEach { modelContext.delete($0) }
         }
         try? modelContext.save()
     }
@@ -505,6 +547,37 @@ public actor SwiftDataGardenRepository: GardenRepository {
             modelContext.insert(CareGuideRecord(normalizedKey: key, from: guide))
         }
         try modelContext.save()
+    }
+
+    public func fetchWishlist() -> [WishlistItem] {
+        guard let records = try? modelContext.fetch(FetchDescriptor<WishlistRecord>()) else { return [] }
+        return records.compactMap { try? $0.toDomain() }.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    public func saveWishlistItem(_ item: WishlistItem) throws {
+        let key = Self.normalizedKey(item.species.scientificName)
+        let existing = try modelContext.fetch(FetchDescriptor<WishlistRecord>())
+        if let match = existing.first(where: { $0.normalizedSpeciesKey == key }) {
+            match.apply(from: item)
+        } else {
+            modelContext.insert(WishlistRecord(normalizedSpeciesKey: key, from: item))
+        }
+        try modelContext.save()
+    }
+
+    public func deleteWishlistItem(id: UUID) {
+        if let records = try? modelContext.fetch(FetchDescriptor<WishlistRecord>()),
+           let match = records.first(where: { $0.id == id }) {
+            modelContext.delete(match)
+            try? modelContext.save()
+        }
+    }
+
+    public func deleteAllWishlist() {
+        if let records = try? modelContext.fetch(FetchDescriptor<WishlistRecord>()) {
+            records.forEach { modelContext.delete($0) }
+            try? modelContext.save()
+        }
     }
 
     private static func normalizeMovedPlantRecord(_ record: PlantRecord, destination: Room) {

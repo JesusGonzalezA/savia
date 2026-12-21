@@ -4,52 +4,62 @@ import SwiftUI
 
 public struct PlantsTabView: View {
     @Bindable private var store: GardenStore
+    private let embedsNavigationStack: Bool
 
     @State private var searchQuery = ""
     @State private var selectedRoomID: UUID?
     @State private var showingAddPlant = false
 
-    public init(store: GardenStore) {
+    public init(store: GardenStore, embedsNavigationStack: Bool = true) {
         self.store = store
+        self.embedsNavigationStack = embedsNavigationStack
     }
 
     public var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
-                    if store.rooms.isEmpty {
-                        SaviaEmptyState(
-                            icon: "square.grid.2x2",
-                            title: "Crea primero una estancia",
-                            message: "Crea primero una estancia en Casa para poder colocar tus plantas"
-                        )
-                    } else {
-                        searchBar
-                        roomFilterRow
-                        contentSection
-                    }
-                }
-                .padding(.horizontal, SaviaSpacing.lg)
-                .padding(.top, SaviaSpacing.lg)
-                .padding(.bottom, SaviaSpacing.xl)
+        if embedsNavigationStack {
+            NavigationStack {
+                plantsContent
             }
-            .background(SaviaColor.bg)
-            .navigationTitle("Plantas")
-            .toolbar {
-                if !store.rooms.isEmpty {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            showingAddPlant = true
-                        } label: {
-                            Label("Añadir planta", systemImage: "plus")
-                        }
-                        .accessibilityLabel("Añadir planta")
-                    }
+        } else {
+            plantsContent
+        }
+    }
+
+    private var plantsContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                if store.rooms.isEmpty {
+                    SaviaEmptyState(
+                        icon: "square.grid.2x2",
+                        title: "Crea primero una estancia",
+                        message: "Crea primero una estancia en Casa para poder colocar tus plantas"
+                    )
+                } else {
+                    searchBar
+                    roomFilterRow
+                    contentSection
                 }
             }
-            .sheet(isPresented: $showingAddPlant) {
-                AddPlantSheet(store: store, defaultRoomID: selectedRoomID)
+            .padding(.horizontal, SaviaSpacing.lg)
+            .padding(.top, embedsNavigationStack ? SaviaSpacing.lg : SaviaSpacing.sm)
+            .padding(.bottom, SaviaSpacing.xl)
+        }
+        .background(SaviaColor.bg)
+        .navigationTitle(embedsNavigationStack ? "Plantas" : "Jardín")
+        .toolbar {
+            if embedsNavigationStack && !store.rooms.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showingAddPlant = true
+                    } label: {
+                        Label("Añadir planta", systemImage: "plus")
+                    }
+                    .accessibilityLabel("Añadir planta")
+                }
             }
+        }
+        .sheet(isPresented: $showingAddPlant) {
+            AddPlantSheet(store: store, defaultRoomID: selectedRoomID)
         }
     }
 

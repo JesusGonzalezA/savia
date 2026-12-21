@@ -1,10 +1,71 @@
 import Foundation
 
+public enum SpeciesHabitat: String, CaseIterable, Sendable, Equatable, Codable {
+    case indoor
+    case outdoor
+    case indoorOrOutdoor
+
+    public var displayName: String {
+        switch self {
+        case .indoor: "Interior"
+        case .outdoor: "Exterior"
+        case .indoorOrOutdoor: "Interior o exterior"
+        }
+    }
+
+    public var iconName: String {
+        switch self {
+        case .indoor: "house.fill"
+        case .outdoor: "sun.max.fill"
+        case .indoorOrOutdoor: "sun.horizon.fill"
+        }
+    }
+}
+
+public enum RoomFitLevel: Int, Sendable, Equatable, Comparable, Codable {
+    case notRecommended = 0
+    case acceptable = 1
+    case ideal = 2
+
+    public var displayName: String {
+        switch self {
+        case .notRecommended: "No recomendada"
+        case .acceptable: "Con matices"
+        case .ideal: "Ideal"
+        }
+    }
+
+    public static func < (lhs: RoomFitLevel, rhs: RoomFitLevel) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+}
+
+public struct RoomFitEvaluation: Identifiable, Sendable, Equatable {
+    public var id: UUID { room.id }
+    public let room: Room
+    public let level: RoomFitLevel
+    public let effectiveLight: LightLevel
+    public let reason: String
+
+    public init(room: Room, level: RoomFitLevel, effectiveLight: LightLevel, reason: String) {
+        self.room = room
+        self.level = level
+        self.effectiveLight = effectiveLight
+        self.reason = reason
+    }
+}
+
 public struct SpeciesEnvironmentNeeds: Sendable, Equatable, Codable {
     public let indoorOnly: Bool
     public let minimumLight: LightLevel
     public let toleratesDirectSun: Bool
     public let coldSensitive: Bool
+
+    public var habitat: SpeciesHabitat {
+        if indoorOnly { return .indoor }
+        if minimumLight == .directSun { return .outdoor }
+        return .indoorOrOutdoor
+    }
 
     public init(
         indoorOnly: Bool,
@@ -306,6 +367,76 @@ public enum EnvironmentAdvisor {
             latitude: latitude,
             month: month
         ).first
+    }
+
+    /// Evalúa en qué estancias de la casa encaja mejor una especie (@REQ-053).
+    public static func evaluateRoomFit(
+        for scientificName: String,
+        in rooms: [Room],
+        latitude: Double = 40.42,
+        month: Int = 4
+    ) -> [RoomFitEvaluation] {
+        let needs = SpeciesEnvironmentNeeds.forSpecies(scientificName)
+        return rooms.map { room in
+            let baseline = LightCalculator.roomBaselineLight(
+                room: room,
+                allRooms: rooms,
+                latitude: latitude,
+                month: month
+            )
+            let level: RoomFitLevel
+            let reason: String
+
+            if needs.indoorOnly && room.placement == .outdoor {
+                level = .notRecommended
+                reason = "Es una especie de interior; en exterior sufrirá por el clima."
+            } else if needs.habitat == .outdoor && room.placement == .indoor {
+                if baseline == .directSun || baseline == .bright {
+                    level = .acceptable
+                    reason = "Es de exterior; en interior necesitará estar pegada a la ventana más soleada."
+                } else {
+                    level = .notRecommended
+                    reason = "Es de exterior y esta estancia interior tiene poca luz (\(baseline.displayName.lowercased()))."
+                }
+            } else if !needs.toleratesDirectSun && baseline == .directSun {
+                level = .acceptable
+                reason = "Recibe sol directo; colócala algo separada de la ventana o con cortina filtrada."
+            } else if lightRank(baseline) < lightRank(needs.minimumLight) {
+                level = .notRecommended
+                reason = "Luz insuficiente (\(baseline.displayName.lowercased())); necesita al menos \(needs.minimumLight.displayName.lowercased())."
+            } else if room.placement == .outdoor && needs.coldSensitive {
+                level = .acceptable
+                reason = "Buena luz en exterior (\(baseline.displayName.lowercased())), pero protégela si hay heladas."
+            } else {
+                level = .ideal
+                reason = "Encaja genial: \(room.placement.displayName.lowercased()) con \(baseline.displayName.lowercased())."
+            }
+
+            return RoomFitEvaluation(
+                room: room,
+                level: level,
+                effectiveLight: baseline,
+                reason: reason
+            )
+        }
+        .sorted { lhs, rhs in
+            if lhs.level != rhs.level {
+                return lhs.level > rhs.level
+            }
+            let leftPlacementMatch = (!needs.indoorOnly || lhs.room.placement == .indoor)
+                && (needs.habitat != .outdoor || lhs.room.placement == .outdoor)
+            let rightPlacementMatch = (!needs.indoorOnly || rhs.room.placement == .indoor)
+                && (needs.habitat != .outdoor || rhs.room.placement == .outdoor)
+            if leftPlacementMatch != rightPlacementMatch {
+                return leftPlacementMatch
+            }
+            let leftLight = lightRank(lhs.effectiveLight)
+            let rightLight = lightRank(rhs.effectiveLight)
+            if leftLight != rightLight {
+                return leftLight > rightLight
+            }
+            return lhs.room.name.localizedCaseInsensitiveCompare(rhs.room.name) == .orderedAscending
+        }
     }
 
     private static func bestRoom(

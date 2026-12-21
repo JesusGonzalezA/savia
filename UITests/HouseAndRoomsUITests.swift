@@ -29,7 +29,8 @@ final class HouseAndRoomsUITests: XCTestCase {
 
     @MainActor
     func testCreateEditAndDeleteHouseByManualAddress() {
-        app.buttons["savia_tab_casa"].tap()
+        app.buttons["savia_tab_jardin"].tap()
+        app.buttons["garden_section_casa"].tap()
         XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
         app.buttons["Crear mi casa"].tap()
 
@@ -177,7 +178,8 @@ final class HouseAndRoomsUITests: XCTestCase {
 
     @MainActor
     private func createHouseUsingCurrentLocation(name: String) {
-        app.buttons["savia_tab_casa"].tap()
+        app.buttons["savia_tab_jardin"].tap()
+        app.buttons["garden_section_casa"].tap()
         XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
         app.buttons["Crear mi casa"].tap()
 

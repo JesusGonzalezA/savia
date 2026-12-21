@@ -64,6 +64,7 @@ Cada archivo describe una **Característica** y varios **Escenarios**:
 | `@REQ-050` | Buscar una planta | M3 | E2E | [050-buscar-planta.feature](plantas/050-buscar-planta.feature) |
 | `@REQ-051` | Aviso cuando falta una clave de IA | M3 | E2E | [051-clave-ia-no-configurada.feature](plantas/051-clave-ia-no-configurada.feature) |
 | `@REQ-052` | Privacidad de las fotos de mis plantas | M3 | Dominio · Privacidad | [052-privacidad-fotos.feature](plantas/052-privacidad-fotos.feature) |
+| `@REQ-053` | Escáner de plantas (Pokédex), compatibilidad y lista de deseos | M6 | E2E | [053-escaner-pokedex-y-deseos.feature](plantas/053-escaner-pokedex-y-deseos.feature) |
 | `@REQ-080` | Gestionar mis claves de IA en Ajustes | M3 | E2E · Privacidad | [080-claves-ia.feature](ajustes/080-claves-ia.feature) |
 | `@REQ-100` | Cálculo de cuánto y cuándo regar cada planta | M4 | Dominio | [100-calculo-riego.feature](riego/100-calculo-riego.feature) |
 | `@REQ-101` | Posponer el riego por previsión de lluvia | M4 | Dominio | [101-posponer-por-lluvia.feature](riego/101-posponer-por-lluvia.feature) |

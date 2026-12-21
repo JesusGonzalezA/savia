@@ -66,7 +66,8 @@ final class TodayWateringUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Hoy no toca regar ninguna planta"].waitForExistence(timeout: 5))
 
         // Verifica en la ficha de Moni 2 que quedó registrada como "Regada hoy".
-        app.buttons["savia_tab_plantas"].tap()
+        app.buttons["savia_tab_jardin"].tap()
+        app.buttons["garden_section_plantas"].tap()
         let moni2Row = app.buttons["Moni 2, Monstera deliciosa, en Salón"]
         XCTAssertTrue(moni2Row.waitForExistence(timeout: 5))
         moni2Row.tap()
@@ -122,7 +123,8 @@ final class TodayWateringUITests: XCTestCase {
 
     @MainActor
     private func createHouseAndRoom(roomName: String, outdoor: Bool) {
-        app.buttons["savia_tab_casa"].tap()
+        app.buttons["savia_tab_jardin"].tap()
+        app.buttons["garden_section_casa"].tap()
         XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
         app.buttons["Crear mi casa"].tap()
 
@@ -158,7 +160,8 @@ final class TodayWateringUITests: XCTestCase {
 
     @MainActor
     private func addManualPlant(suggestion: String, nickname: String, roomName: String, exposureAccessibilityLabel: String? = nil) {
-        app.buttons["savia_tab_plantas"].tap()
+        app.buttons["savia_tab_jardin"].tap()
+        app.buttons["garden_section_plantas"].tap()
         XCTAssertTrue(app.buttons["Añadir planta"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Añadir planta"].firstMatch.tap()
 

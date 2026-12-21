@@ -130,6 +130,11 @@ public protocol GardenRepository: Sendable {
 
     func fetchCareGuide(forScientificName scientificName: String) async -> CareGuide?
     func saveCareGuide(_ guide: CareGuide) async throws
+
+    func fetchWishlist() async -> [WishlistItem]
+    func saveWishlistItem(_ item: WishlistItem) async throws
+    func deleteWishlistItem(id: UUID) async
+    func deleteAllWishlist() async
 }
 
 public actor InMemoryGardenRepository: GardenRepository {
@@ -138,6 +143,7 @@ public actor InMemoryGardenRepository: GardenRepository {
     private var plants: [Plant] = []
     private var diagnoses: [DiagnosisRecord] = []
     private var careGuides: [String: CareGuide] = [:]
+    private var wishlist: [WishlistItem] = []
 
     public init() {}
 
@@ -165,6 +171,7 @@ public actor InMemoryGardenRepository: GardenRepository {
         self.plants = []
         self.diagnoses = []
         self.careGuides = [:]
+        self.wishlist = []
     }
 
     public func fetchRooms() -> [Room] {
@@ -280,6 +287,34 @@ public actor InMemoryGardenRepository: GardenRepository {
 
     public func saveCareGuide(_ guide: CareGuide) throws {
         careGuides[Self.normalizedKey(guide.speciesScientificName)] = guide
+    }
+
+    public func fetchWishlist() -> [WishlistItem] {
+        wishlist.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    public func saveWishlistItem(_ item: WishlistItem) throws {
+        let key = Self.normalizedKey(item.species.scientificName)
+        if let index = wishlist.firstIndex(where: { Self.normalizedKey($0.species.scientificName) == key }) {
+            let existing = wishlist[index]
+            wishlist[index] = WishlistItem(
+                id: existing.id,
+                species: item.species,
+                photoData: item.photoData ?? existing.photoData,
+                note: item.note ?? existing.note,
+                createdAt: existing.createdAt
+            )
+        } else {
+            wishlist.append(item)
+        }
+    }
+
+    public func deleteWishlistItem(id: UUID) {
+        wishlist.removeAll { $0.id == id }
+    }
+
+    public func deleteAllWishlist() {
+        wishlist.removeAll()
     }
 
     private static func normalizeMovedPlant(_ plant: inout Plant, destination: Room) {

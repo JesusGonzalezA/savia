@@ -236,4 +236,79 @@ struct EnvironmentAdvisorTests {
         #expect(!jsonString.contains("40.41678"))
         #expect(!jsonString.contains("FAKE_BINARY_PHOTO_PAYLOAD"))
     }
+
+    @Test("Hábitat interior/exterior y evaluación de compatibilidad por estancia (@REQ-053)")
+    func speciesHabitatAndRoomFitEvaluation() throws {
+        #expect(SpeciesEnvironmentNeeds.forSpecies("Monstera deliciosa").habitat == .indoor)
+        #expect(SpeciesEnvironmentNeeds.forSpecies("Salvia rosmarinus").habitat == .outdoor)
+        #expect(SpeciesEnvironmentNeeds.forSpecies("Aloe vera").habitat == .indoorOrOutdoor)
+
+        let salon = try Room(name: "Salón", placement: .indoor, orientation: .south, skyObstruction: .openSky)
+        let pasillo = try Room(name: "Pasillo", placement: .indoor, orientation: .north, skyObstruction: .courtyardOrAwning)
+        let terraza = try Room(name: "Terraza", placement: .outdoor, orientation: .south, skyObstruction: .openSky)
+
+        let monsteraFits = EnvironmentAdvisor.evaluateRoomFit(
+            for: "Monstera deliciosa",
+            in: [terraza, pasillo, salon],
+            latitude: 40.42,
+            month: 4
+        )
+        #expect(monsteraFits.first?.room.name == "Salón")
+        #expect(monsteraFits.first?.level == .ideal)
+        #expect(monsteraFits.first { $0.room.name == "Pasillo" }?.level == .notRecommended)
+        #expect(monsteraFits.first { $0.room.name == "Terraza" }?.level == .notRecommended)
+
+        // Si ambas estancias son "No recomendada", interior siempre va delante de exterior para plantas de interior.
+        let bothBadFits = EnvironmentAdvisor.evaluateRoomFit(
+            for: "Monstera deliciosa",
+            in: [terraza, pasillo],
+            latitude: 40.42,
+            month: 4
+        )
+        #expect(bothBadFits.first?.room.name == "Pasillo")
+
+        let romeroFits = EnvironmentAdvisor.evaluateRoomFit(
+            for: "Salvia rosmarinus",
+            in: [pasillo, terraza],
+            latitude: 40.42,
+            month: 4
+        )
+        #expect(romeroFits.first?.room.name == "Terraza")
+        #expect(romeroFits.first?.level == .ideal)
+        #expect(romeroFits.first { $0.room.name == "Pasillo" }?.level == .notRecommended)
+
+        let albahacaFits = EnvironmentAdvisor.evaluateRoomFit(
+            for: "Ocimum basilicum",
+            in: [terraza],
+            latitude: 40.42,
+            month: 4
+        )
+        #expect(albahacaFits.first?.level == .acceptable)
+        #expect(albahacaFits.first?.reason.contains("heladas") == true)
+    }
+
+    @Test("InMemoryGardenRepository gestiona lista de deseos sin duplicar especies (@REQ-053)")
+    func wishlistCRUDAndDeduplication() async throws {
+        let repo = InMemoryGardenRepository()
+        let monstera = try Species(scientificName: "Monstera deliciosa", commonName: "Costilla de Adán")
+        let first = WishlistItem(species: monstera, note: "Vivero centro", createdAt: Date(timeIntervalSince1970: 100))
+        try await repo.saveWishlistItem(first)
+
+        let duplicate = WishlistItem(species: monstera, photoData: Data([0x01, 0x02]), note: "Muy frondosa", createdAt: Date(timeIntervalSince1970: 200))
+        try await repo.saveWishlistItem(duplicate)
+
+        var items = await repo.fetchWishlist()
+        #expect(items.count == 1)
+        #expect(items.first?.id == first.id)
+        #expect(items.first?.photoData == Data([0x01, 0x02]))
+        #expect(items.first?.note == "Muy frondosa")
+
+        await repo.deleteWishlistItem(id: first.id)
+        items = await repo.fetchWishlist()
+        #expect(items.isEmpty)
+
+        try await repo.saveWishlistItem(first)
+        await repo.deleteAllWishlist()
+        #expect(await repo.fetchWishlist().isEmpty)
+    }
 }

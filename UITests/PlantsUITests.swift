@@ -16,7 +16,8 @@ final class PlantsUITests: XCTestCase {
         setupHouseAndTwoRooms()
 
         // @REQ-040 @REQ-041 Identificar planta con foto de muestra y verificar VoiceOver confianza
-        app.buttons["savia_tab_plantas"].tap()
+        app.buttons["savia_tab_jardin"].tap()
+        app.buttons["garden_section_plantas"].tap()
         XCTAssertTrue(app.buttons["Añadir planta"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Añadir planta"].firstMatch.tap()
 
@@ -37,9 +38,10 @@ final class PlantsUITests: XCTestCase {
         let monstiRow = app.buttons["Monsti, Monstera deliciosa, en Salón"]
         XCTAssertTrue(monstiRow.waitForExistence(timeout: 5))
 
-        // @REQ-045 Abrir ficha de cuidados desde la base de datos local + toxicidad
+        // @REQ-045 Abrir ficha de cuidados desde la base de datos local + hábitat + toxicidad
         monstiRow.tap()
         XCTAssertTrue(app.staticTexts["Cuidados"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Interior'")).firstMatch.exists)
         XCTAssertTrue(app.staticTexts["Luz indirecta brillante"].exists)
         XCTAssertTrue(app.staticTexts["Ficha botánica local de Savia."].exists)
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Tóxica para mascotas'")).firstMatch.exists)
@@ -111,8 +113,50 @@ final class PlantsUITests: XCTestCase {
     }
 
     @MainActor
+    func testScannerPokedexRoomFitAndWishlist() {
+        setupHouseAndTwoRooms()
+
+        // @REQ-053 Abrir Escáner en modo herbolario, escanear foto de muestra y abrir Pokédex
+        app.buttons["savia_tab_escaner"].tap()
+        let scanButton = app.buttons["Escanear foto de muestra"]
+        XCTAssertTrue(scanButton.waitForExistence(timeout: 5))
+        scanButton.tap()
+
+        let candidate = app.buttons["Monstera deliciosa, Costilla de Adán, Interior, 92 por ciento de confianza"]
+        XCTAssertTrue(candidate.waitForExistence(timeout: 5))
+        candidate.tap()
+
+        // Verificar hábitat Interior, cuidados y compatibilidad con Salón/Terraza
+        XCTAssertTrue(app.staticTexts["¿Dónde ponerla en tu casa?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Interior'")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Luz indirecta brillante"].exists)
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Terraza: No recomendada'")).firstMatch.exists)
+
+        // Guardar en deseos, volver y comprobar que aparece con recomendación de estancia (Salón antes que Terraza)
+        app.buttons["Guardar en deseos"].tap()
+        XCTAssertTrue(app.buttons["Quitar de deseos"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        app.buttons["scanner_mode_wishlist"].tap()
+        XCTAssertTrue(app.staticTexts["Costilla de Adán"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Salón'")).firstMatch.exists)
+
+        // Pasar de deseos a mi casa precargando la especie
+        app.buttons["Añadir a mi casa"].tap()
+        XCTAssertTrue(app.navigationBars["Añadir planta"].waitForExistence(timeout: 5))
+        app.buttons["Guardar planta"].tap()
+        XCTAssertFalse(app.navigationBars["Añadir planta"].waitForExistence(timeout: 2))
+
+        // Comprobar que aparece en Jardín -> Plantas
+        app.buttons["savia_tab_jardin"].tap()
+        app.buttons["garden_section_plantas"].tap()
+        XCTAssertTrue(app.buttons["Costilla de Adán, Monstera deliciosa, en Salón"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     private func setupHouseAndTwoRooms() {
-        app.buttons["savia_tab_casa"].tap()
+        app.buttons["savia_tab_jardin"].tap()
+        app.buttons["garden_section_casa"].tap()
         XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
         app.buttons["Crear mi casa"].tap()
 

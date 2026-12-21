@@ -260,7 +260,7 @@ public struct TodayTabView: View {
             SaviaEmptyState(
                 icon: "leaf",
                 title: "Aún no tienes plantas",
-                message: "Añade tu primera planta en la pestaña Plantas para ver cuándo y cuánto regarla.",
+                message: "Añade tu primera planta en Jardín o desde el Escáner para ver cuándo y cuánto regarla.",
                 mood: .happy,
                 useLeafIllustration: true
             )

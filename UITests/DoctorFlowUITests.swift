@@ -16,7 +16,8 @@ final class DoctorFlowUITests: XCTestCase {
         setupHouseRoomAndPlant()
 
         // Abrir ficha de Monsti y lanzar Doctor (@REQ-120)
-        app.buttons["savia_tab_plantas"].tap()
+        app.buttons["savia_tab_jardin"].tap()
+        app.buttons["garden_section_plantas"].tap()
         let monstiRow = app.buttons["Monsti, Monstera deliciosa, en Salón"]
         XCTAssertTrue(monstiRow.waitForExistence(timeout: 5))
         monstiRow.tap()
@@ -81,7 +82,8 @@ final class DoctorFlowUITests: XCTestCase {
 
     @MainActor
     private func setupHouseRoomAndPlant() {
-        app.buttons["savia_tab_casa"].tap()
+        app.buttons["savia_tab_jardin"].tap()
+        app.buttons["garden_section_casa"].tap()
         XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
         app.buttons["Crear mi casa"].tap()
 
@@ -101,7 +103,8 @@ final class DoctorFlowUITests: XCTestCase {
         app.buttons["Guardar estancia"].tap()
         XCTAssertTrue(app.buttons["Salón, interior, calle o edificios enfrente, 0 plantas"].waitForExistence(timeout: 5))
 
-        app.buttons["savia_tab_plantas"].tap()
+        app.buttons["savia_tab_jardin"].tap()
+        app.buttons["garden_section_plantas"].tap()
         XCTAssertTrue(app.buttons["Añadir planta"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Añadir planta"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Escribir especie a mano"].waitForExistence(timeout: 5))

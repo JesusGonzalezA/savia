@@ -14,7 +14,8 @@ final class EnvironmentAdviceUITests: XCTestCase {
     @MainActor
     func testFrostVentilationRelocationAndDeleteAllData() {
         // 1. Casa + Pasillo (interior, poca luz, calefacción + ventana) + Terraza (exterior, sol directo)
-        app.buttons["savia_tab_casa"].tap()
+        app.buttons["savia_tab_jardin"].tap()
+        app.buttons["garden_section_casa"].tap()
         XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
         app.buttons["Crear mi casa"].tap()
 
@@ -71,13 +72,15 @@ final class EnvironmentAdviceUITests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         alert.buttons["Borrar todo"].tap()
 
-        app.buttons["savia_tab_casa"].tap()
+        app.buttons["savia_tab_jardin"].tap()
+        app.buttons["garden_section_casa"].tap()
         XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
     }
 
     @MainActor
     private func addManualPlant(speciesChip: String?, customSpecies: String?, roomName: String, climateAccessibilityLabel: String? = nil) {
-        app.buttons["savia_tab_plantas"].tap()
+        app.buttons["savia_tab_jardin"].tap()
+        app.buttons["garden_section_plantas"].tap()
         XCTAssertTrue(app.buttons["Añadir planta"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Añadir planta"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Escribir especie a mano"].waitForExistence(timeout: 5))

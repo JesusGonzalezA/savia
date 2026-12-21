@@ -6,8 +6,8 @@ final class SaviaSmokeUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.buttons["savia_tab_hoy"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["savia_tab_plantas"].exists)
-        XCTAssertTrue(app.buttons["savia_tab_casa"].exists)
+        XCTAssertTrue(app.buttons["savia_tab_jardin"].exists)
+        XCTAssertTrue(app.buttons["savia_tab_escaner"].exists)
         XCTAssertTrue(app.buttons["savia_tab_ajustes"].exists)
     }
 
@@ -18,21 +18,21 @@ final class SaviaSmokeUITests: XCTestCase {
         app.launch()
 
         let hoyTab = app.buttons["savia_tab_hoy"]
-        let plantasTab = app.buttons["savia_tab_plantas"]
-        let casaTab = app.buttons["savia_tab_casa"]
+        let jardinTab = app.buttons["savia_tab_jardin"]
+        let escanerTab = app.buttons["savia_tab_escaner"]
         let ajustesTab = app.buttons["savia_tab_ajustes"]
 
         XCTAssertTrue(hoyTab.waitForExistence(timeout: 5))
         XCTAssertTrue(hoyTab.isSelected)
 
         app.swipeLeft()
-        XCTAssertTrue(plantasTab.isSelected)
+        XCTAssertTrue(jardinTab.isSelected)
 
         app.swipeLeft()
-        XCTAssertTrue(casaTab.isSelected)
+        XCTAssertTrue(escanerTab.isSelected)
 
         app.swipeRight()
-        XCTAssertTrue(plantasTab.isSelected)
+        XCTAssertTrue(jardinTab.isSelected)
 
         ajustesTab.tap()
         XCTAssertTrue(ajustesTab.isSelected)

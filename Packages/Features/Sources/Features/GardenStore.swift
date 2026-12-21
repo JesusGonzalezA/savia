@@ -9,6 +9,7 @@ public final class GardenStore {
     public private(set) var house: House?
     public private(set) var rooms: [Room] = []
     public private(set) var plants: [Plant] = []
+    public private(set) var wishlist: [WishlistItem] = []
     public private(set) var diagnoses: [DiagnosisRecord] = []
     public private(set) var dueFollowUps: [DiagnosisRecord] = []
     public private(set) var plantNetSuffix: String?
@@ -75,6 +76,7 @@ public final class GardenStore {
         house = await repository.fetchHouse()
         rooms = await repository.fetchRooms()
         plants = await repository.fetchPlants(inRoom: nil)
+        wishlist = await repository.fetchWishlist()
         diagnoses = await repository.fetchDiagnoses(forPlant: nil)
         dueFollowUps = DiagnosisAdvisor.dueFollowUps(diagnoses: diagnoses, now: .now)
         plantNetSuffix = await secretStore.maskedSuffix(for: .plantNet)
@@ -249,6 +251,59 @@ public final class GardenStore {
         relocationAdvice.first { $0.plantID == plantID }
     }
 
+    public func speciesHabitat(for scientificName: String) -> SpeciesHabitat {
+        SpeciesEnvironmentNeeds.forSpecies(scientificName).habitat
+    }
+
+    public func roomFits(for scientificName: String, now: Date = .now) -> [RoomFitEvaluation] {
+        let month = Calendar(identifier: .gregorian).component(.month, from: now)
+        let latitude = house?.location.latitude ?? 40.42
+        return EnvironmentAdvisor.evaluateRoomFit(
+            for: scientificName,
+            in: rooms,
+            latitude: latitude,
+            month: month
+        )
+    }
+
+    public func ownsSpecies(scientificName: String) -> Bool {
+        let key = scientificName.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        return plants.contains {
+            $0.species.scientificName.trimmingCharacters(in: .whitespacesAndNewlines)
+                .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) == key
+        }
+    }
+
+    public func wishlistItem(forScientificName scientificName: String) -> WishlistItem? {
+        let key = scientificName.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        return wishlist.first {
+            $0.species.scientificName.trimmingCharacters(in: .whitespacesAndNewlines)
+                .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) == key
+        }
+    }
+
+    public func isInWishlist(scientificName: String) -> Bool {
+        wishlistItem(forScientificName: scientificName) != nil
+    }
+
+    public func toggleWishlist(species: Species, photoData: Data? = nil, note: String? = nil) async throws {
+        if let existing = wishlistItem(forScientificName: species.scientificName) {
+            await repository.deleteWishlistItem(id: existing.id)
+        } else {
+            let cleanPhoto = photoData.flatMap { try? photoStripper.stripMetadata(from: $0).data }
+            let item = WishlistItem(species: species, photoData: cleanPhoto ?? photoData, note: note)
+            try await repository.saveWishlistItem(item)
+        }
+        wishlist = await repository.fetchWishlist()
+    }
+
+    public func removeFromWishlist(id: UUID) async {
+        await repository.deleteWishlistItem(id: id)
+        wishlist = await repository.fetchWishlist()
+    }
+
     public func relocationWarning(for plant: Plant, movingTo room: Room, now: Date = .now) -> EnvironmentAdvice? {
         let month = Calendar(identifier: .gregorian).component(.month, from: now)
         let latitude = house?.location.latitude ?? 40.42
@@ -260,13 +315,15 @@ public final class GardenStore {
             house: house,
             rooms: rooms,
             plants: plants,
-            diagnoses: diagnoses
+            diagnoses: diagnoses,
+            wishlist: wishlist
         )
         return String(decoding: data, as: UTF8.self)
     }
 
     public func deleteAllData(includeSecrets: Bool = false) async {
         await repository.deleteHouse()
+        await repository.deleteAllWishlist()
         careGuideCache.removeAll()
         if includeSecrets {
             for key in SecretKey.allCases {

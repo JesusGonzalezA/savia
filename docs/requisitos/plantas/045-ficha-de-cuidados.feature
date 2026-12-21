@@ -13,6 +13,7 @@ Característica: Ficha de cuidados de la especie con base de datos local
     Cuando abro la ficha de la "Monstera deliciosa"
     Entonces veo sus cuidados recomendados al instante:
       | Tema         | Ejemplo de contenido                                      |
+      | Hábitat      | Interior                                                  |
       | Luz          | Luz indirecta brillante                                   |
       | Toxicidad    | Tóxica para gatos y perros                                |
     Y veo la nota "Ficha botánica local de Savia."

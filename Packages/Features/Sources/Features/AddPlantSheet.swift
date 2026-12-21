@@ -32,11 +32,18 @@ struct AddPlantSheet: View {
     @State private var cameraNotice: String?
     #endif
 
-    init(store: GardenStore, defaultRoomID: UUID?) {
+    public init(
+        store: GardenStore,
+        defaultRoomID: UUID?,
+        prefilledSpecies: Species? = nil,
+        prefilledPhotoData: Data? = nil
+    ) {
         self.store = store
         self.defaultRoomID = defaultRoomID
         let initialRoomID = defaultRoomID ?? store.rooms.first?.id
         _selectedRoomID = State(initialValue: initialRoomID)
+        _selectedSpecies = State(initialValue: prefilledSpecies)
+        _photoData = State(initialValue: prefilledPhotoData)
         let initialPlacement = initialRoomID.flatMap { store.room(for: $0)?.placement } ?? .indoor
         _lightExposure = State(initialValue: PlantLightExposure.defaultValue(for: initialPlacement))
     }

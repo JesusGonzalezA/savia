@@ -4,6 +4,7 @@ import SwiftUI
 
 public struct HouseTabView: View {
     @Bindable private var store: GardenStore
+    private let embedsNavigationStack: Bool
 
     @State private var showingCreateHouse = false
     @State private var showingEditHouse = false
@@ -11,59 +12,68 @@ public struct HouseTabView: View {
     @State private var showingCreateRoom = false
     @State private var roomToEdit: Room?
 
-    public init(store: GardenStore) {
+    public init(store: GardenStore, embedsNavigationStack: Bool = true) {
         self.store = store
+        self.embedsNavigationStack = embedsNavigationStack
     }
 
     public var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
-                    if let house = store.house {
-                        houseSection(house)
-                        roomsSection
-                    } else {
-                        SaviaEmptyState(
-                            icon: "house",
-                            title: "Registra tu casa",
-                            message: "Guardamos solo tu zona aproximada (~1 km), nunca tu dirección exacta.",
-                            actionTitle: "Crear mi casa"
-                        ) {
-                            showingCreateHouse = true
-                        }
+        if embedsNavigationStack {
+            NavigationStack {
+                houseContent
+            }
+        } else {
+            houseContent
+        }
+    }
+
+    private var houseContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                if let house = store.house {
+                    houseSection(house)
+                    roomsSection
+                } else {
+                    SaviaEmptyState(
+                        icon: "house",
+                        title: "Registra tu casa",
+                        message: "Guardamos solo tu zona aproximada (~1 km), nunca tu dirección exacta.",
+                        actionTitle: "Crear mi casa"
+                    ) {
+                        showingCreateHouse = true
                     }
                 }
-                .padding(.horizontal, SaviaSpacing.lg)
-                .padding(.top, SaviaSpacing.lg)
-                .padding(.bottom, SaviaSpacing.xl)
             }
-            .background(SaviaColor.bg)
-            .navigationTitle("Casa")
-            .sheet(isPresented: $showingCreateHouse) {
-                HouseFormSheet(store: store, existingHouse: nil)
+            .padding(.horizontal, SaviaSpacing.lg)
+            .padding(.top, embedsNavigationStack ? SaviaSpacing.lg : SaviaSpacing.sm)
+            .padding(.bottom, SaviaSpacing.xl)
+        }
+        .background(SaviaColor.bg)
+        .navigationTitle(embedsNavigationStack ? "Casa" : "Jardín")
+        .sheet(isPresented: $showingCreateHouse) {
+            HouseFormSheet(store: store, existingHouse: nil)
+        }
+        .sheet(isPresented: $showingEditHouse) {
+            if let house = store.house {
+                HouseFormSheet(store: store, existingHouse: house)
             }
-            .sheet(isPresented: $showingEditHouse) {
-                if let house = store.house {
-                    HouseFormSheet(store: store, existingHouse: house)
-                }
+        }
+        .sheet(isPresented: $showingCreateRoom) {
+            RoomFormSheet(store: store, existingRoom: nil)
+        }
+        .sheet(item: $roomToEdit) { room in
+            RoomFormSheet(store: store, existingRoom: room)
+        }
+        .alert(
+            "¿Borrar \(store.house?.name ?? "tu casa")?",
+            isPresented: $showingDeleteHouseAlert
+        ) {
+            Button("Cancelar", role: .cancel) {}
+            Button("Borrar casa", role: .destructive) {
+                Task { await store.deleteHouse() }
             }
-            .sheet(isPresented: $showingCreateRoom) {
-                RoomFormSheet(store: store, existingRoom: nil)
-            }
-            .sheet(item: $roomToEdit) { room in
-                RoomFormSheet(store: store, existingRoom: room)
-            }
-            .alert(
-                "¿Borrar \(store.house?.name ?? "tu casa")?",
-                isPresented: $showingDeleteHouseAlert
-            ) {
-                Button("Cancelar", role: .cancel) {}
-                Button("Borrar casa", role: .destructive) {
-                    Task { await store.deleteHouse() }
-                }
-            } message: {
-                Text(deleteHouseMessage)
-            }
+        } message: {
+            Text(deleteHouseMessage)
         }
     }
 

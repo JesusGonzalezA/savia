@@ -112,8 +112,8 @@ struct ContentView: View {
 
     private let wheelItems: [SaviaWheelTabItem] = [
         SaviaWheelTabItem(id: "hoy", title: "Hoy", icon: "drop", selectedIcon: "drop.fill"),
-        SaviaWheelTabItem(id: "plantas", title: "Plantas", icon: "leaf", selectedIcon: "leaf.fill"),
-        SaviaWheelTabItem(id: "casa", title: "Casa", icon: "house", selectedIcon: "house.fill"),
+        SaviaWheelTabItem(id: "jardin", title: "Jardín", icon: "leaf", selectedIcon: "leaf.fill"),
+        SaviaWheelTabItem(id: "escaner", title: "Escáner", icon: "camera.viewfinder", selectedIcon: "viewfinder.circle.fill"),
         SaviaWheelTabItem(id: "ajustes", title: "Ajustes", icon: "gearshape", selectedIcon: "gearshape.fill"),
     ]
 
@@ -122,11 +122,11 @@ struct ContentView: View {
             TodayTabView(store: store)
                 .tag("hoy")
 
-            PlantsTabView(store: store)
-                .tag("plantas")
+            GardenTabView(store: store)
+                .tag("jardin")
 
-            HouseTabView(store: store)
-                .tag("casa")
+            ScannerTabView(store: store)
+                .tag("escaner")
 
             SettingsTabView(store: store)
                 .tag("ajustes")

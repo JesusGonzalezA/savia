@@ -8,6 +8,7 @@ public struct GardenBackup: Sendable, Equatable, Codable {
     public let rooms: [Room]
     public let plants: [Plant]
     public let diagnoses: [DiagnosisRecord]
+    public let wishlist: [WishlistItem]
 
     public init(
         schemaVersion: Int = 1,
@@ -15,7 +16,8 @@ public struct GardenBackup: Sendable, Equatable, Codable {
         house: House?,
         rooms: [Room],
         plants: [Plant],
-        diagnoses: [DiagnosisRecord]
+        diagnoses: [DiagnosisRecord],
+        wishlist: [WishlistItem] = []
     ) {
         self.schemaVersion = schemaVersion
         self.exportedAt = exportedAt
@@ -32,6 +34,11 @@ public struct GardenBackup: Sendable, Equatable, Codable {
             copy.controlPhotoData = nil
             return copy
         }
+        self.wishlist = wishlist.map { item in
+            var copy = item
+            copy.photoData = nil
+            return copy
+        }
     }
 }
 
@@ -41,6 +48,7 @@ public enum GardenBackupExporter {
         rooms: [Room],
         plants: [Plant],
         diagnoses: [DiagnosisRecord],
+        wishlist: [WishlistItem] = [],
         exportedAt: Date = Date()
     ) throws -> Data {
         let backup = GardenBackup(
@@ -48,7 +56,8 @@ public enum GardenBackupExporter {
             house: house,
             rooms: rooms,
             plants: plants,
-            diagnoses: diagnoses
+            diagnoses: diagnoses,
+            wishlist: wishlist
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
