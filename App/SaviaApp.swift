@@ -19,7 +19,7 @@ struct SaviaApp: App {
             if isUITest {
                 return InMemoryGardenRepository()
             }
-            return (try? SwiftDataGardenRepository.makePersistent()) ?? InMemoryGardenRepository()
+            return LazyPersistentGardenRepository()
         }()
 
         let geocoder: any LocationGeocoder = isUITest

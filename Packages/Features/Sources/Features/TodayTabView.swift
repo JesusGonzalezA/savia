@@ -61,8 +61,11 @@ public struct TodayTabView: View {
                             .frame(maxWidth: .infinity, minHeight: 540, alignment: .topLeading)
                         }
                         .padding(.top, -56)
-                    } else {
+                    } else if store.hasLoadedInitialData {
                         welcomeOnboarding
+                    } else {
+                        Color.clear
+                            .frame(maxWidth: .infinity, minHeight: 540)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

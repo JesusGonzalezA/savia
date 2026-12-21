@@ -19,16 +19,26 @@ public extension HTTPClient {
 }
 
 public struct URLSessionHTTPClient: HTTPClient {
-    public init() {}
+    private let timeoutInterval: TimeInterval
+
+    public init(timeoutInterval: TimeInterval = 10) {
+        self.timeoutInterval = timeoutInterval
+    }
 
     public func data(from url: URL) async throws -> (Data, Int) {
-        let (data, response) = try await URLSession.shared.data(from: url)
+        var request = URLRequest(url: url)
+        request.timeoutInterval = timeoutInterval
+        let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 200
         return (data, status)
     }
 
     public func send(_ request: URLRequest) async throws -> (Data, Int) {
-        let (data, response) = try await URLSession.shared.data(for: request)
+        var timedRequest = request
+        if timedRequest.timeoutInterval >= 60 {
+            timedRequest.timeoutInterval = timeoutInterval
+        }
+        let (data, response) = try await URLSession.shared.data(for: timedRequest)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 200
         return (data, status)
     }
@@ -138,11 +148,28 @@ public enum WeatherAdapterError: Error, Sendable, Equatable {
 /// Adaptador de clima contra Open-Meteo (@REQ-104).
 /// Solo envía las coordenadas redondeadas (~1 km) de `ApproximateLocation`, nunca datos personales.
 public actor OpenMeteoWeatherProvider: WeatherProvider {
+    private static let cacheKeyPrefix = "dev.savia.weather.cache."
     private let client: any HTTPClient
     private var cachedByZone: [ApproximateLocation: DailyWeatherSummary] = [:]
 
-    public init(client: any HTTPClient = URLSessionHTTPClient()) {
+    public init(client: any HTTPClient = URLSessionHTTPClient(timeoutInterval: 8)) {
         self.client = client
+    }
+
+    /// Devuelve el último clima guardado en disco para esa zona aproximada (instantáneo en arranque).
+    public static func lastPersistedSummary(for location: ApproximateLocation) -> DailyWeatherSummary? {
+        let key = cacheKey(for: location)
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(DailyWeatherSummary.self, from: data)
+    }
+
+    private static func persist(_ summary: DailyWeatherSummary, for location: ApproximateLocation) {
+        guard let data = try? JSONEncoder().encode(summary) else { return }
+        UserDefaults.standard.set(data, forKey: cacheKey(for: location))
+    }
+
+    private static func cacheKey(for location: ApproximateLocation) -> String {
+        "\(cacheKeyPrefix)\(String(format: "%.2f_%.2f", location.latitude, location.longitude))"
     }
 
     public static func makeURL(for location: ApproximateLocation) -> URL {
@@ -179,9 +206,11 @@ public actor OpenMeteoWeatherProvider: WeatherProvider {
                 relativeHumidityPercent: decoded.current.relativeHumidity2m
             )
             cachedByZone[location] = summary
+            Self.persist(summary, for: location)
             return summary
         } catch {
-            if let cached = cachedByZone[location] {
+            if let cached = cachedByZone[location] ?? Self.lastPersistedSummary(for: location) {
+                cachedByZone[location] = cached
                 return cached
             }
             throw error

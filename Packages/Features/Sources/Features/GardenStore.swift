@@ -23,6 +23,7 @@ public final class GardenStore {
     public private(set) var relocationAdvice: [EnvironmentAdvice] = []
     public private(set) var reminderSettings: DailyReminderSettings = DailyReminderSettings()
     public private(set) var notificationPermissionDenied = false
+    public private(set) var hasLoadedInitialData = false
 
     public let isUITestMode: Bool
     private let forceDueFollowUp: Bool
@@ -74,27 +75,74 @@ public final class GardenStore {
     }
 
     public func load() async {
-        house = await repository.fetchHouse()
-        rooms = await repository.fetchRooms()
-        plants = await repository.fetchPlants(inRoom: nil)
-        wishlist = await repository.fetchWishlist()
-        discoveredSpeciesKeys = await repository.fetchDiscoveredSpeciesKeys()
-        diagnoses = await repository.fetchDiagnoses(forPlant: nil)
+        // 1. Carga paralela de datos críticos para pintar "Hoy" al instante
+        async let fetchedHouse = repository.fetchHouse()
+        async let fetchedRooms = repository.fetchRooms()
+        async let fetchedPlants = repository.fetchPlants(inRoom: nil)
+        async let fetchedDiagnoses = repository.fetchDiagnoses(forPlant: nil)
+
+        house = await fetchedHouse
+        rooms = await fetchedRooms
+        plants = await fetchedPlants
+        diagnoses = await fetchedDiagnoses
         dueFollowUps = DiagnosisAdvisor.dueFollowUps(diagnoses: diagnoses, now: .now)
-        plantNetSuffix = await secretStore.maskedSuffix(for: .plantNet)
-        geminiSuffix = await secretStore.maskedSuffix(for: .gemini)
-        reminderSettings = await notificationScheduler.loadSettings()
-        await refreshTodayPlan()
+        hasLoadedInitialData = true
+
+        if isUITestMode {
+            async let fetchedWishlist = repository.fetchWishlist()
+            async let fetchedDiscovered = repository.fetchDiscoveredSpeciesKeys()
+            async let fetchedPlantNet = secretStore.maskedSuffix(for: .plantNet)
+            async let fetchedGemini = secretStore.maskedSuffix(for: .gemini)
+            async let fetchedReminders = notificationScheduler.loadSettings()
+
+            wishlist = await fetchedWishlist
+            discoveredSpeciesKeys = await fetchedDiscovered
+            plantNetSuffix = await fetchedPlantNet
+            geminiSuffix = await fetchedGemini
+            reminderSettings = await fetchedReminders
+            await refreshTodayPlan()
+            return
+        }
+
+        // 2. Plan inmediato con el último clima persistido (0 ms de espera de red)
+        if let house {
+            let instantWeather = weather
+                ?? OpenMeteoWeatherProvider.lastPersistedSummary(for: house.location)
+                ?? DailyWeatherSummary(
+                    temperatureCelsius: 14,
+                    expectedRainMillimetersTomorrow: 0,
+                    evapotranspirationMillimeters: 2.5
+                )
+            weather = instantWeather
+            recomputePlan(for: house, weather: instantWeather, now: .now)
+        } else {
+            clearPlanState()
+        }
+
+        // 3. Datos secundarios y actualización meteorológica en segundo plano sin bloquear el arranque
+        Task { @MainActor in
+            async let fetchedWishlist = repository.fetchWishlist()
+            async let fetchedDiscovered = repository.fetchDiscoveredSpeciesKeys()
+            async let fetchedPlantNet = secretStore.maskedSuffix(for: .plantNet)
+            async let fetchedGemini = secretStore.maskedSuffix(for: .gemini)
+            async let fetchedReminders = notificationScheduler.loadSettings()
+
+            wishlist = await fetchedWishlist
+            discoveredSpeciesKeys = await fetchedDiscovered
+            plantNetSuffix = await fetchedPlantNet
+            geminiSuffix = await fetchedGemini
+            reminderSettings = await fetchedReminders
+        }
+
+        Task { @MainActor in
+            await refreshTodayPlan()
+        }
     }
 
     public func refreshTodayPlan(now: Date = .now) async {
         dueFollowUps = DiagnosisAdvisor.dueFollowUps(diagnoses: diagnoses, now: now)
         guard let house else {
-            weather = nil
-            todayPlan = .empty
-            careRecommendations = []
-            environmentAdvice = []
-            relocationAdvice = []
+            clearPlanState()
             await notificationScheduler.syncPendingCount(0)
             return
         }
@@ -103,14 +151,33 @@ public final class GardenStore {
         do {
             resolvedWeather = try await weatherProvider.forecast(for: house.location)
         } catch {
-            resolvedWeather = weather ?? DailyWeatherSummary(
-                temperatureCelsius: 14,
-                expectedRainMillimetersTomorrow: 0,
-                evapotranspirationMillimeters: 2.5
-            )
+            resolvedWeather = weather
+                ?? OpenMeteoWeatherProvider.lastPersistedSummary(for: house.location)
+                ?? DailyWeatherSummary(
+                    temperatureCelsius: 14,
+                    expectedRainMillimetersTomorrow: 0,
+                    evapotranspirationMillimeters: 2.5
+                )
         }
         weather = resolvedWeather
+        let pendingCount = recomputePlan(for: house, weather: resolvedWeather, now: now)
+        await notificationScheduler.syncPendingCount(pendingCount)
+    }
 
+    private func clearPlanState() {
+        weather = nil
+        todayPlan = .empty
+        careRecommendations = []
+        environmentAdvice = []
+        relocationAdvice = []
+    }
+
+    @discardableResult
+    private func recomputePlan(
+        for house: House,
+        weather resolvedWeather: DailyWeatherSummary,
+        now: Date
+    ) -> Int {
         let calendar = Calendar(identifier: .gregorian)
         let currentMonth = calendar.component(.month, from: now)
         let latitude = house.location.latitude
@@ -151,8 +218,7 @@ public final class GardenStore {
             latitude: latitude,
             month: currentMonth
         )
-
-        await notificationScheduler.syncPendingCount(plan.dueToday.count)
+        return plan.dueToday.count
     }
 
     public func currentAtmosphere(now: Date = .now) -> GardenAtmosphere {

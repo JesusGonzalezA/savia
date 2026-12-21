@@ -99,7 +99,6 @@ public struct DoctorFlowSheet: View {
                 CameraPickerView { capturedJPEG in
                     assignPhoto(capturedJPEG)
                 }
-                .ignoresSafeArea()
             }
             #endif
         }

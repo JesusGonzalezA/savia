@@ -105,7 +105,6 @@ struct AddPlantSheet: View {
                 CameraPickerView { capturedJPEG in
                     Task { await runIdentification(rawData: capturedJPEG) }
                 }
-                .ignoresSafeArea()
             }
             #endif
         }

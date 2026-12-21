@@ -176,7 +176,6 @@ struct FollowUpReviewSheet: View {
                 CameraPickerView { capturedJPEG in
                     controlPhotoData = capturedJPEG
                 }
-                .ignoresSafeArea()
             }
             #endif
         }

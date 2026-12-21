@@ -631,4 +631,53 @@ public actor SwiftDataGardenRepository: GardenRepository {
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
     }
 }
+
+/// Envuelve `SwiftDataGardenRepository` para abrir `ModelContainer` fuera del hilo principal
+/// en la primera llamada asíncrona, evitando bloquear el arranque en frío de la app.
+public actor LazyPersistentGardenRepository: GardenRepository {
+    private var resolved: (any GardenRepository)?
+
+    public init() {}
+
+    private func backend() -> any GardenRepository {
+        if let resolved {
+            return resolved
+        }
+        let created: any GardenRepository = (try? SwiftDataGardenRepository.makePersistent()) ?? InMemoryGardenRepository()
+        resolved = created
+        return created
+    }
+
+    public func fetchHouse() async -> House? { await backend().fetchHouse() }
+    public func createHouse(_ house: House) async throws { try await backend().createHouse(house) }
+    public func updateHouse(_ house: House) async throws { try await backend().updateHouse(house) }
+    public func deleteHouse() async { await backend().deleteHouse() }
+
+    public func fetchRooms() async -> [Room] { await backend().fetchRooms() }
+    public func addRoom(_ room: Room) async throws { try await backend().addRoom(room) }
+    public func updateRoom(_ room: Room) async throws { try await backend().updateRoom(room) }
+    public func deleteRoom(id: UUID, strategy: RoomDeletionStrategy) async throws { try await backend().deleteRoom(id: id, strategy: strategy) }
+
+    public func fetchPlants(inRoom roomID: UUID?) async -> [Plant] { await backend().fetchPlants(inRoom: roomID) }
+    public func addPlant(_ plant: Plant) async throws { try await backend().addPlant(plant) }
+    public func updatePlant(_ plant: Plant) async throws { try await backend().updatePlant(plant) }
+    public func movePlant(id: UUID, toRoom destinationRoomID: UUID) async throws { try await backend().movePlant(id: id, toRoom: destinationRoomID) }
+    public func deletePlant(id: UUID) async { await backend().deletePlant(id: id) }
+
+    public func fetchDiagnoses(forPlant plantID: UUID?) async -> [DiagnosisRecord] { await backend().fetchDiagnoses(forPlant: plantID) }
+    public func saveDiagnosis(_ record: DiagnosisRecord) async throws { try await backend().saveDiagnosis(record) }
+    public func updateDiagnosis(_ record: DiagnosisRecord) async throws { try await backend().updateDiagnosis(record) }
+
+    public func fetchCareGuide(forScientificName scientificName: String) async -> CareGuide? { await backend().fetchCareGuide(forScientificName: scientificName) }
+    public func saveCareGuide(_ guide: CareGuide) async throws { try await backend().saveCareGuide(guide) }
+
+    public func fetchWishlist() async -> [WishlistItem] { await backend().fetchWishlist() }
+    public func saveWishlistItem(_ item: WishlistItem) async throws { try await backend().saveWishlistItem(item) }
+    public func deleteWishlistItem(id: UUID) async { await backend().deleteWishlistItem(id: id) }
+    public func deleteAllWishlist() async { await backend().deleteAllWishlist() }
+
+    public func fetchDiscoveredSpeciesKeys() async -> Set<String> { await backend().fetchDiscoveredSpeciesKeys() }
+    public func markSpeciesDiscovered(_ scientificName: String) async throws { try await backend().markSpeciesDiscovered(scientificName) }
+    public func clearDiscoveredSpecies() async { await backend().clearDiscoveredSpecies() }
+}
 #endif

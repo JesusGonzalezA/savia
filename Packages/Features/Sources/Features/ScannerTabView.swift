@@ -96,7 +96,6 @@ public struct ScannerTabView: View {
                 CameraPickerView { capturedJPEG in
                     Task { await runIdentification(rawData: capturedJPEG) }
                 }
-                .ignoresSafeArea()
             }
             #endif
         }

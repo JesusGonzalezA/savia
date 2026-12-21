@@ -1,6 +1,6 @@
 import Foundation
 
-public struct DailyWeatherSummary: Sendable, Equatable {
+public struct DailyWeatherSummary: Sendable, Equatable, Codable {
     public let temperatureCelsius: Double
     public let minTemperatureCelsius: Double
     public let maxTemperatureCelsius: Double
