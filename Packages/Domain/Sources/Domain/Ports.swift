@@ -212,6 +212,9 @@ public actor InMemoryGardenRepository: GardenRepository {
             }
         }
         rooms.removeAll { $0.id == id }
+        for index in rooms.indices where rooms[index].shadedByRoomID == id {
+            rooms[index].shadedByRoomID = nil
+        }
     }
 
     public func fetchPlants(inRoom roomID: UUID? = nil) -> [Plant] {

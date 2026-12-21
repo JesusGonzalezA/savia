@@ -52,7 +52,7 @@ public struct LiveAIKeyValidator: AIKeyValidator {
             return components.url!
         case .gemini:
             var components = URLComponents(
-                string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash"
+                string: "https://generativelanguage.googleapis.com/v1beta/models/\(GeminiConfig.defaultModel)"
             )!
             components.queryItems = [URLQueryItem(name: "key", value: apiKey)]
             return components.url!

@@ -22,25 +22,43 @@ final class TodayWateringUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Monsti"].exists)
         XCTAssertTrue(app.staticTexts["Salón"].exists)
 
-        // @REQ-102 Vista Calendario mensual de riego
+        // @REQ-102 Vista Calendario mensual de riego y navegación a la ficha de la planta
         app.buttons["Vista Calendario"].tap()
         XCTAssertTrue(app.buttons["Mes siguiente"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Monsti"].exists)
+        let calendarPlant = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Ver ficha de Monsti'")).firstMatch
+        XCTAssertTrue(calendarPlant.waitForExistence(timeout: 5))
+        calendarPlant.tap()
+        XCTAssertTrue(app.navigationBars["Monsti"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Próximo riego'")).firstMatch.exists)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["Mes siguiente"].tap()
         app.buttons["Mes anterior"].tap()
         app.buttons["Vista Hoy"].tap()
 
-        let markDone = app.buttons["Marcar Monsti como regada"]
-        XCTAssertTrue(markDone.waitForExistence(timeout: 5))
-        markDone.tap()
+        // @REQ-102 Comprobar sustrato húmedo pospone el riego sin marcar como regada
+        let checkSoil = app.buttons["Comprobar sustrato de Monsti"]
+        XCTAssertTrue(checkSoil.waitForExistence(timeout: 5))
+        checkSoil.tap()
+        let slightlyMoist = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Algo húmeda'")).firstMatch
+        XCTAssertTrue(slightlyMoist.waitForExistence(timeout: 5))
+        slightlyMoist.tap()
 
         XCTAssertTrue(app.staticTexts["Hoy no toca regar ninguna planta"].waitForExistence(timeout: 5))
 
-        // Verifica en la ficha de la planta que quedó registrada como "Regada hoy".
+        // Verificar que se puede añadir otra planta y usar "Marcar todos"
+        addManualPlant(suggestion: "Monstera deliciosa (Costilla de Adán)", nickname: "Moni 2", roomName: "Salón")
+        addManualPlant(suggestion: "Monstera deliciosa (Costilla de Adán)", nickname: "Moni 3", roomName: "Salón")
+        app.tabBars.buttons["Hoy"].tap()
+        let markAll = app.buttons["Marcar todos los riegos de hoy como hechos"]
+        XCTAssertTrue(markAll.waitForExistence(timeout: 5))
+        markAll.tap()
+        XCTAssertTrue(app.staticTexts["Hoy no toca regar ninguna planta"].waitForExistence(timeout: 5))
+
+        // Verifica en la ficha de Moni 2 que quedó registrada como "Regada hoy".
         app.tabBars.buttons["Plantas"].tap()
-        let monstiRow = app.buttons["Monsti, Monstera deliciosa, en Salón"]
-        XCTAssertTrue(monstiRow.waitForExistence(timeout: 5))
-        monstiRow.tap()
+        let moni2Row = app.buttons["Moni 2, Monstera deliciosa, en Salón"]
+        XCTAssertTrue(moni2Row.waitForExistence(timeout: 5))
+        moni2Row.tap()
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Regada hoy'")).firstMatch.waitForExistence(timeout: 5))
     }
 

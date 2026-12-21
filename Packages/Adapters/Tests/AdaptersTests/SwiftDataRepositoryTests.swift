@@ -16,21 +16,32 @@ struct SwiftDataRepositoryTests {
         try await repo.createHouse(house)
         #expect(await repo.fetchHouse()?.name == "Mi piso")
 
+        let terraza = try Room(
+            name: "Terraza",
+            placement: .outdoor,
+            orientation: .south,
+            skyObstruction: .openSky,
+            hasRetractableAwning: true,
+            isAwningDeployed: true
+        )
         let salon = try Room(
             name: "Salón",
             placement: .indoor,
             orientation: .south,
             skyObstruction: .openSky,
             hasHeating: true,
+            hasHeatPump: true,
+            shadedByRoomID: terraza.id,
             heatingTemperatureCelsius: 23,
             coolingTemperatureCelsius: 25
         )
-        let terraza = try Room(name: "Terraza", placement: .outdoor, orientation: .south, skyObstruction: .openSky)
-        try await repo.addRoom(salon)
         try await repo.addRoom(terraza)
+        try await repo.addRoom(salon)
 
         let storedSalon = try #require(await repo.fetchRooms().first { $0.id == salon.id })
         #expect(storedSalon.skyObstruction == .openSky)
+        #expect(storedSalon.hasHeatPump == true)
+        #expect(storedSalon.shadedByRoomID == terraza.id)
         #expect(storedSalon.heatingTemperatureCelsius == 23)
         #expect(storedSalon.coolingTemperatureCelsius == 25)
 
@@ -47,7 +58,11 @@ struct SwiftDataRepositoryTests {
             roomID: salon.id,
             lightExposure: .windowSill,
             lightCalibration: .brighter,
-            climateExposure: .nearHeating
+            climateExposure: .nearHeating,
+            size: .large,
+            hasDrainageSaucer: true,
+            lastFertilizedAt: now,
+            lastPreventiveTreatmentAt: now
         )
         try await repo.addPlant(moni)
 
@@ -62,6 +77,10 @@ struct SwiftDataRepositoryTests {
         #expect(stored.lightExposure == .windowSill)
         #expect(stored.lightCalibration == .brighter)
         #expect(stored.climateExposure == .nearHeating)
+        #expect(stored.size == .large)
+        #expect(stored.hasDrainageSaucer == true)
+        #expect(stored.lastFertilizedAt != nil)
+        #expect(stored.lastPreventiveTreatmentAt != nil)
 
         try await repo.deleteRoom(id: salon.id, strategy: .movePlants(toRoom: terraza.id))
         #expect(await repo.fetchRooms().count == 1)

@@ -206,6 +206,10 @@ public struct Room: Identifiable, Sendable, Equatable, Codable {
     public var skyObstruction: SkyObstruction
     public var hasAirConditioning: Bool
     public var hasHeating: Bool
+    public var hasHeatPump: Bool
+    public var hasRetractableAwning: Bool
+    public var isAwningDeployed: Bool
+    public var shadedByRoomID: UUID?
     public var heatingTemperatureCelsius: Double {
         didSet {
             let clamped = Self.clampHeating(heatingTemperatureCelsius)
@@ -230,6 +234,10 @@ public struct Room: Identifiable, Sendable, Equatable, Codable {
         skyObstruction: SkyObstruction? = nil,
         hasAirConditioning: Bool = false,
         hasHeating: Bool = false,
+        hasHeatPump: Bool = false,
+        hasRetractableAwning: Bool = false,
+        isAwningDeployed: Bool = false,
+        shadedByRoomID: UUID? = nil,
         heatingTemperatureCelsius: Double = Room.defaultHeatingTemperatureCelsius,
         coolingTemperatureCelsius: Double = Room.defaultCoolingTemperatureCelsius,
         hasOpenableWindow: Bool = false,
@@ -249,10 +257,22 @@ public struct Room: Identifiable, Sendable, Equatable, Codable {
         self.skyObstruction = skyObstruction ?? SkyObstruction.inferred(from: lightLevel, placement: placement)
         self.hasAirConditioning = placement == .outdoor ? false : hasAirConditioning
         self.hasHeating = placement == .outdoor ? false : hasHeating
+        self.hasHeatPump = placement == .outdoor ? false : hasHeatPump
+        self.hasRetractableAwning = hasRetractableAwning
+        self.isAwningDeployed = hasRetractableAwning ? isAwningDeployed : false
+        self.shadedByRoomID = placement == .outdoor ? nil : shadedByRoomID
         self.heatingTemperatureCelsius = Self.clampHeating(heatingTemperatureCelsius)
         self.coolingTemperatureCelsius = Self.clampCooling(coolingTemperatureCelsius)
         self.hasOpenableWindow = placement == .outdoor ? false : hasOpenableWindow
         self.perceivedHumidity = placement == .outdoor ? .unspecified : perceivedHumidity
+    }
+
+    public var effectiveHasHeating: Bool {
+        placement == .indoor && (hasHeating || hasHeatPump)
+    }
+
+    public var effectiveHasCooling: Bool {
+        placement == .indoor && (hasAirConditioning || hasHeatPump)
     }
 
     public var lightLevel: LightLevel {
@@ -268,8 +288,10 @@ public struct Room: Identifiable, Sendable, Equatable, Codable {
         if newPlacement == .outdoor {
             hasAirConditioning = false
             hasHeating = false
+            hasHeatPump = false
             hasOpenableWindow = false
             perceivedHumidity = .unspecified
+            shadedByRoomID = nil
         }
     }
 

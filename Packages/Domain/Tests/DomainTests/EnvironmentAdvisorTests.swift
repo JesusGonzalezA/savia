@@ -78,6 +78,45 @@ struct EnvironmentAdvisorTests {
         #expect(!hotAdvice.contains { $0.kind == .nearActiveHeating })
     }
 
+    @Test("Sugiere bajar toldo con calor fuerte y recogerlo con tiempo templado o fresco")
+    func awningAdviceMatchesTemperature() throws {
+        let terraza = try Room(
+            name: "Terraza",
+            placement: .outdoor,
+            orientation: .south,
+            skyObstruction: .openSky,
+            hasRetractableAwning: true,
+            isAwningDeployed: false
+        )
+        let salon = try Room(
+            name: "Salón",
+            placement: .indoor,
+            orientation: .south,
+            skyObstruction: .openSky,
+            shadedByRoomID: terraza.id
+        )
+        let romero = try Plant(species: try Species(scientificName: "Salvia rosmarinus"), roomID: terraza.id)
+        let moni = try Plant(species: try Species(scientificName: "Monstera deliciosa"), roomID: salon.id)
+
+        let hotAdvice = EnvironmentAdvisor.dailyAdvice(
+            rooms: [terraza, salon],
+            plants: [romero, moni],
+            needsByPlantID: [:],
+            forecast: EnvironmentForecast(minTemperatureCelsius: 20, maxTemperatureCelsius: 32)
+        )
+        #expect(hotAdvice.contains { $0.kind == .deployAwning && $0.roomID == terraza.id && $0.message.contains("Salón") })
+
+        var deployedTerraza = terraza
+        deployedTerraza.isAwningDeployed = true
+        let coolAdvice = EnvironmentAdvisor.dailyAdvice(
+            rooms: [deployedTerraza, salon],
+            plants: [romero, moni],
+            needsByPlantID: [:],
+            forecast: EnvironmentForecast(minTemperatureCelsius: 12, maxTemperatureCelsius: 19)
+        )
+        #expect(coolAdvice.contains { $0.kind == .retractAwning && $0.roomID == terraza.id })
+    }
+
     @Test("Aviso de helada solo para plantas de exterior sensibles al frío")
     func frostWarningOnlyForOutdoorColdSensitivePlants() throws {
         let terraza = try Room(name: "Terraza", placement: .outdoor, orientation: .south, skyObstruction: .openSky)

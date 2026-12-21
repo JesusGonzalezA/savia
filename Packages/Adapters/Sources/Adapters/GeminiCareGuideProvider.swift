@@ -4,6 +4,10 @@ import Foundation
 import FoundationNetworking
 #endif
 
+public enum GeminiConfig {
+    public static let defaultModel = "gemini-flash-latest"
+}
+
 /// Adaptador real de fichas de cuidados contra Gemini (@REQ-045, @REQ-052).
 /// Envía únicamente el nombre científico de la especie (nunca fotos, ubicación ni apodo).
 /// Cachea resultados en memoria por especie normalizada para compartir fichas y funcionar offline.
@@ -80,7 +84,7 @@ public actor GeminiCareGuideProvider: CareGuideProvider {
 
     public static func makeRequest(scientificName: String, apiKey: String) throws -> URLRequest {
         var components = URLComponents(
-            string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+            string: "https://generativelanguage.googleapis.com/v1beta/models/\(GeminiConfig.defaultModel):generateContent"
         )!
         components.queryItems = [URLQueryItem(name: "key", value: apiKey)]
 

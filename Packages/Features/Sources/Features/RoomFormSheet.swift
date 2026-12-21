@@ -18,7 +18,11 @@ struct RoomFormSheet: View {
     @State private var hasHeating: Bool
     @State private var heatingTemperature: Double
     @State private var hasAirConditioning: Bool
+    @State private var hasHeatPump: Bool
     @State private var coolingTemperature: Double
+    @State private var hasRetractableAwning: Bool
+    @State private var isAwningDeployed: Bool
+    @State private var shadedByRoomID: UUID?
     @State private var hasOpenableWindow: Bool
     @State private var perceivedHumidity: PerceivedHumidity
     @State private var errorMessage: String?
@@ -34,7 +38,11 @@ struct RoomFormSheet: View {
         _hasHeating = State(initialValue: existingRoom?.hasHeating ?? false)
         _heatingTemperature = State(initialValue: existingRoom?.heatingTemperatureCelsius ?? Room.defaultHeatingTemperatureCelsius)
         _hasAirConditioning = State(initialValue: existingRoom?.hasAirConditioning ?? false)
+        _hasHeatPump = State(initialValue: existingRoom?.hasHeatPump ?? false)
         _coolingTemperature = State(initialValue: existingRoom?.coolingTemperatureCelsius ?? Room.defaultCoolingTemperatureCelsius)
+        _hasRetractableAwning = State(initialValue: existingRoom?.hasRetractableAwning ?? false)
+        _isAwningDeployed = State(initialValue: existingRoom?.isAwningDeployed ?? false)
+        _shadedByRoomID = State(initialValue: existingRoom?.shadedByRoomID)
         _hasOpenableWindow = State(initialValue: existingRoom?.hasOpenableWindow ?? false)
         _perceivedHumidity = State(initialValue: existingRoom?.perceivedHumidity ?? .unspecified)
     }
@@ -56,6 +64,7 @@ struct RoomFormSheet: View {
                         placementSection
                         orientationSection
                         skyObstructionSection
+                        awningSection
                         if placement == .indoor {
                             indoorClimateSection
                             indoorHumiditySection
@@ -290,7 +299,16 @@ struct RoomFormSheet: View {
             SaviaCard(isCompact: true) {
                 VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
                     SaviaToggle("Calefacción", isOn: $hasHeating)
-                    if hasHeating {
+                    Divider()
+                    SaviaToggle("Aire acondicionado", isOn: $hasAirConditioning)
+                    Divider()
+                    SaviaToggle(
+                        "Bomba de frío/calor (split)",
+                        subtitle: "Calienta en invierno y enfría en verano",
+                        isOn: $hasHeatPump
+                    )
+
+                    if hasHeating || hasHeatPump {
                         temperatureRow(
                             label: "Temperatura calefacción",
                             value: $heatingTemperature,
@@ -300,10 +318,7 @@ struct RoomFormSheet: View {
                         )
                     }
 
-                    Divider()
-
-                    SaviaToggle("Aire acondicionado", isOn: $hasAirConditioning)
-                    if hasAirConditioning {
+                    if hasAirConditioning || hasHeatPump {
                         temperatureRow(
                             label: "Temperatura aire",
                             value: $coolingTemperature,
@@ -316,6 +331,53 @@ struct RoomFormSheet: View {
                     Divider()
 
                     SaviaToggle("Ventana que se puede abrir", isOn: $hasOpenableWindow)
+                }
+            }
+        }
+    }
+
+    private var awningSection: some View {
+        let awningParents = store.rooms.filter {
+            $0.hasRetractableAwning && $0.id != existingRoom?.id
+        }
+        return VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+            Text("Toldo y sombra")
+                .font(SaviaTypography.bodyStrong)
+                .foregroundStyle(SaviaColor.text)
+
+            SaviaCard(isCompact: true) {
+                VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                    SaviaToggle("Tiene toldo retráctil", isOn: $hasRetractableAwning)
+                    if hasRetractableAwning {
+                        SaviaToggle(
+                            "Toldo bajado ahora",
+                            subtitle: "Reduce el sol directo y protege las hojas",
+                            isOn: $isAwningDeployed
+                        )
+                    }
+
+                    if placement == .indoor && !awningParents.isEmpty {
+                        Divider()
+                        Text("¿Recibe sombra del toldo de otra estancia?")
+                            .font(SaviaTypography.subhead)
+                            .foregroundStyle(SaviaColor.textMuted)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: SaviaSpacing.xs) {
+                                SaviaChip("Ninguna", isSelected: shadedByRoomID == nil) {
+                                    shadedByRoomID = nil
+                                }
+                                ForEach(awningParents) { parent in
+                                    SaviaChip(
+                                        parent.name,
+                                        icon: "sun.haze",
+                                        isSelected: shadedByRoomID == parent.id
+                                    ) {
+                                        shadedByRoomID = parent.id
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -393,7 +455,10 @@ struct RoomFormSheet: View {
             name: "Vista previa",
             placement: placement,
             orientation: orientation,
-            skyObstruction: skyObstruction
+            skyObstruction: skyObstruction,
+            hasRetractableAwning: hasRetractableAwning,
+            isAwningDeployed: isAwningDeployed,
+            shadedByRoomID: placement == .outdoor ? nil : shadedByRoomID
         ) else { return nil }
         return store.baselineLight(for: previewRoom)
     }
@@ -440,6 +505,10 @@ struct RoomFormSheet: View {
                 skyObstruction: skyObstruction,
                 hasAirConditioning: placement == .outdoor ? false : hasAirConditioning,
                 hasHeating: placement == .outdoor ? false : hasHeating,
+                hasHeatPump: placement == .outdoor ? false : hasHeatPump,
+                hasRetractableAwning: hasRetractableAwning,
+                isAwningDeployed: hasRetractableAwning ? isAwningDeployed : false,
+                shadedByRoomID: placement == .outdoor ? nil : shadedByRoomID,
                 heatingTemperatureCelsius: heatingTemperature,
                 coolingTemperatureCelsius: coolingTemperature,
                 hasOpenableWindow: placement == .outdoor ? false : hasOpenableWindow,

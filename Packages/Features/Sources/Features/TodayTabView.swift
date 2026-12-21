@@ -12,6 +12,7 @@ public struct TodayTabView: View {
     @State private var displayMode: TodayDisplayMode = .today
     @State private var reviewTarget: DiagnosisRecord?
     @State private var doctorPlantTarget: Plant?
+    @State private var moistureCheckTarget: WateringTask?
 
     public init(store: GardenStore) {
         self.store = store
@@ -27,6 +28,7 @@ public struct TodayTabView: View {
                         if displayMode == .today {
                             followUpsSection
                             wateringSections
+                            careRecommendationsSection
                             adviceSection
                         } else {
                             WateringCalendarView(store: store)
@@ -50,6 +52,9 @@ public struct TodayTabView: View {
             }
             .sheet(item: $doctorPlantTarget) { plant in
                 DoctorFlowSheet(store: store, plant: plant)
+            }
+            .sheet(item: $moistureCheckTarget) { task in
+                SubstrateCheckSheet(store: store, task: task)
             }
         }
     }
@@ -165,9 +170,18 @@ public struct TodayTabView: View {
         } else {
             if !plan.dueToday.isEmpty {
                 VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                    Text("Regar hoy · \(plan.dueToday.count)")
-                        .font(SaviaTypography.headline)
-                        .foregroundStyle(SaviaColor.text)
+                    HStack {
+                        Text("Regar hoy · \(plan.dueToday.count)")
+                            .font(SaviaTypography.headline)
+                            .foregroundStyle(SaviaColor.text)
+                        Spacer()
+                        if plan.dueToday.count > 1 {
+                            SaviaButton("Marcar todos", variant: .secondary, size: .compact, icon: "checkmark.circle") {
+                                Task { try? await store.markAllDueTodayWatered() }
+                            }
+                            .accessibilityLabel("Marcar todos los riegos de hoy como hechos")
+                        }
+                    }
 
                     ForEach(plan.dueToday) { task in
                         wateringRow(task: task, postponed: false)
@@ -191,19 +205,32 @@ public struct TodayTabView: View {
 
     private func wateringRow(task: WateringTask, postponed: Bool) -> some View {
         SaviaCard(isCompact: true) {
-            HStack(spacing: SaviaSpacing.md) {
-                VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
-                    Text(task.plantDisplayName)
-                        .font(SaviaTypography.bodyStrong)
-                        .foregroundStyle(SaviaColor.text)
-                    Text(postponed ? "\(task.roomName) · \(task.postponeReason ?? "Previsión de lluvia")" : task.roomName)
-                        .font(SaviaTypography.subhead)
-                        .foregroundStyle(SaviaColor.textMuted)
-                    if !postponed {
-                        SaviaBadge("\(task.amountMilliliters) ml", tone: .water, icon: "drop.fill")
+            HStack(spacing: SaviaSpacing.sm) {
+                NavigationLink {
+                    PlantDetailView(store: store, plantID: task.plantID)
+                } label: {
+                    VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                        Text(task.plantDisplayName)
+                            .font(SaviaTypography.bodyStrong)
+                            .foregroundStyle(SaviaColor.text)
+                        Text(postponed ? "\(task.roomName) · \(task.postponeReason ?? "Previsión de lluvia")" : task.roomName)
+                            .font(SaviaTypography.subhead)
+                            .foregroundStyle(SaviaColor.textMuted)
+                        if !postponed {
+                            SaviaBadge("\(task.amountMilliliters) ml", tone: .water, icon: "drop.fill")
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .buttonStyle(.plain)
+
+                if !postponed {
+                    SaviaButton("Tierra", variant: .ghost, size: .compact, icon: "hand.point.up") {
+                        moistureCheckTarget = task
+                    }
+                    .accessibilityLabel("Comprobar sustrato de \(task.plantDisplayName)")
+                }
 
                 SaviaButton(
                     "Hecho",
@@ -218,6 +245,45 @@ public struct TodayTabView: View {
                         ? "Regar \(task.plantDisplayName) igualmente"
                         : "Marcar \(task.plantDisplayName) como regada"
                 )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var careRecommendationsSection: some View {
+        if !store.careRecommendations.isEmpty {
+            VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                Text("Abono y prevención")
+                    .font(SaviaTypography.headline)
+                    .foregroundStyle(SaviaColor.text)
+
+                ForEach(store.careRecommendations) { rec in
+                    SaviaCard(isCompact: true) {
+                        HStack(spacing: SaviaSpacing.md) {
+                            VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                                Text("\(rec.plantDisplayName) · \(rec.kind.displayName)")
+                                    .font(SaviaTypography.bodyStrong)
+                                    .foregroundStyle(SaviaColor.text)
+                                Text(rec.detailMessage)
+                                    .font(SaviaTypography.subhead)
+                                    .foregroundStyle(SaviaColor.textMuted)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            SaviaButton("Hecho", variant: .secondary, size: .compact, icon: "checkmark") {
+                                Task {
+                                    switch rec.kind {
+                                    case .fertilize:
+                                        try? await store.markFertilized(plantID: rec.plantID)
+                                    case .pestPrevention:
+                                        try? await store.markPreventiveTreatmentDone(plantID: rec.plantID)
+                                    }
+                                }
+                            }
+                            .accessibilityLabel("Marcar \(rec.kind.displayName.lowercased()) hecho para \(rec.plantDisplayName)")
+                        }
+                    }
+                }
             }
         }
     }
@@ -238,12 +304,24 @@ public struct TodayTabView: View {
                         }
                         return item.message
                     }()
-                    SaviaBanner(
-                        variant: bannerVariant(for: item.kind),
-                        title: adviceTitle(for: item.kind),
-                        message: fullMessage,
-                        icon: adviceIcon(for: item.kind)
-                    )
+                    VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                        SaviaBanner(
+                            variant: bannerVariant(for: item.kind),
+                            title: adviceTitle(for: item.kind),
+                            message: fullMessage,
+                            icon: adviceIcon(for: item.kind)
+                        )
+                        if item.kind == .deployAwning || item.kind == .retractAwning {
+                            SaviaButton(
+                                item.kind == .deployAwning ? "Marcar toldo bajado" : "Marcar toldo recogido",
+                                variant: .secondary,
+                                size: .compact,
+                                icon: "sun.haze"
+                            ) {
+                                Task { try? await store.toggleAwning(roomID: item.roomID) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -262,8 +340,8 @@ public struct TodayTabView: View {
 
     private func bannerVariant(for kind: EnvironmentAdviceKind) -> SaviaBanner.Variant {
         switch kind {
-        case .frostWarning, .heatwaveWarning, .nearActiveHeating, .underActiveAC: .warning
-        case .ventilateRoom: .tip
+        case .frostWarning, .heatwaveWarning, .nearActiveHeating, .underActiveAC, .deployAwning: .warning
+        case .ventilateRoom, .retractAwning: .tip
         default: .info
         }
     }
@@ -273,6 +351,8 @@ public struct TodayTabView: View {
         case .ventilateRoom: "Ventilación"
         case .nearActiveHeating: "Junto a calefacción activa"
         case .underActiveAC: "Bajo aire acondicionado activo"
+        case .deployAwning: "Bajar el toldo"
+        case .retractAwning: "Recoger el toldo"
         case .frostWarning: "Aviso de helada"
         case .heatwaveWarning: "Ola de calor"
         case .relocationTooDark: "Poca luz"
@@ -286,8 +366,72 @@ public struct TodayTabView: View {
         case .ventilateRoom: "wind"
         case .nearActiveHeating: "flame"
         case .underActiveAC, .frostWarning: "snowflake"
+        case .deployAwning, .retractAwning: "sun.haze.fill"
         case .heatwaveWarning: "thermometer.sun.fill"
         default: "sun.max"
         }
+    }
+}
+
+private struct SubstrateCheckSheet: View {
+    let store: GardenStore
+    let task: WateringTask
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                Text("¿Cómo notas el sustrato de \(task.plantDisplayName)?")
+                    .font(SaviaTypography.title)
+                    .foregroundStyle(SaviaColor.text)
+
+                Text("Mete el dedo unos 2–3 cm en la tierra. Así evitamos regar cuando todavía hay humedad.")
+                    .font(SaviaTypography.subhead)
+                    .foregroundStyle(SaviaColor.textMuted)
+
+                ForEach(SubstrateMoistureCheck.allCases, id: \.self) { option in
+                    Button {
+                        Task {
+                            try? await store.deferWateringForMoisture(plantID: task.plantID, moisture: option)
+                            dismiss()
+                        }
+                    } label: {
+                        SaviaCard(isCompact: true) {
+                            HStack(spacing: SaviaSpacing.md) {
+                                Image(systemName: option == .dry ? "sun.max" : (option == .slightlyMoist ? "humidity" : "drop.fill"))
+                                    .font(SaviaTypography.title)
+                                    .foregroundStyle(option == .dry ? SaviaColor.warn : SaviaColor.water)
+                                    .accessibilityHidden(true)
+
+                                VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                                    Text(option.displayName)
+                                        .font(SaviaTypography.bodyStrong)
+                                        .foregroundStyle(SaviaColor.text)
+                                    Text(option.detail)
+                                        .font(SaviaTypography.subhead)
+                                        .foregroundStyle(SaviaColor.textMuted)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(option.displayName). \(option.detail)")
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Spacer()
+            }
+            .padding(SaviaSpacing.lg)
+            .background(SaviaColor.bg)
+            .navigationTitle("Comprobar sustrato")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cerrar") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }

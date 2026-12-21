@@ -13,6 +13,36 @@ public enum ActiveClimateMode: Sendable, Equatable {
     case cooling(targetCelsius: Double)
 }
 
+public enum SubstrateMoistureCheck: String, Sendable, Equatable, CaseIterable {
+    case dry
+    case slightlyMoist
+    case wet
+
+    public var displayName: String {
+        switch self {
+        case .dry: "Seca"
+        case .slightlyMoist: "Algo húmeda"
+        case .wet: "Húmeda o mojada"
+        }
+    }
+
+    public var detail: String {
+        switch self {
+        case .dry: "Toca regar ahora"
+        case .slightlyMoist: "Esperamos 2 días y volvemos a revisar"
+        case .wet: "No riegues todavía; revisamos en 3 días"
+        }
+    }
+
+    public var postponeDays: Int {
+        switch self {
+        case .dry: 0
+        case .slightlyMoist: 2
+        case .wet: 3
+        }
+    }
+}
+
 public struct WateringProfile: Sendable, Equatable, Codable {
     public let baseIntervalDays: Int
     public let baseAmountMilliliters: Int
@@ -163,13 +193,23 @@ public enum WateringEngine {
         maxOutdoorTemperatureCelsius: Double
     ) -> ActiveClimateMode {
         guard room.placement == .indoor else { return .none }
-        if room.hasHeating && maxOutdoorTemperatureCelsius < heatingOutdoorThresholdCelsius {
+        if room.effectiveHasHeating && maxOutdoorTemperatureCelsius < heatingOutdoorThresholdCelsius {
             return .heating(targetCelsius: room.heatingTemperatureCelsius)
         }
-        if room.hasAirConditioning && maxOutdoorTemperatureCelsius > coolingOutdoorThresholdCelsius {
+        if room.effectiveHasCooling && maxOutdoorTemperatureCelsius > coolingOutdoorThresholdCelsius {
             return .cooling(targetCelsius: room.coolingTemperatureCelsius)
         }
         return .none
+    }
+
+    public static func postponedDate(
+        for moisture: SubstrateMoistureCheck,
+        from referenceDate: Date,
+        calendar: Calendar = Calendar(identifier: .gregorian)
+    ) -> Date {
+        let start = calendar.startOfDay(for: referenceDate)
+        guard moisture.postponeDays > 0 else { return start }
+        return calendar.date(byAdding: .day, value: moisture.postponeDays, to: start) ?? start
     }
 
     public static func activeClimateMode(
@@ -217,16 +257,24 @@ public enum WateringEngine {
             amount *= 1.15
         }
 
-        // 2. Climatización interior activa según temperatura exterior, temperatura objetivo y proximidad directa.
+        // 2. Tamaño de planta/maceta y retención si tiene plato de agua.
+        let size = plant?.size ?? .medium
+        amount *= size.waterMultiplier
+        interval *= size.intervalMultiplier
+        if plant?.hasDrainageSaucer == true {
+            interval *= 1.05
+        }
+
+        // 3. Climatización interior activa según temperatura exterior, temperatura objetivo y proximidad directa.
         switch activeClimateMode(for: room, weather: weather) {
         case .heating(let target):
             interval *= max(0.75, 0.88 - max(0.0, target - 20.0) * 0.015)
-            if plant?.climateExposure == .nearHeating {
+            if plant?.climateExposure == .nearHeating || plant?.climateExposure == .underHeatPump {
                 interval *= 0.85
             }
         case .cooling(let target):
             interval *= max(0.75, 0.88 - max(0.0, 25.0 - target) * 0.015)
-            if plant?.climateExposure == .underAC {
+            if plant?.climateExposure == .underAC || plant?.climateExposure == .underHeatPump {
                 interval *= 0.85
             }
         case .none:
@@ -321,12 +369,14 @@ public enum WateringEngine {
         for plant in plants {
             guard let room = roomsByID[plant.roomID] else { continue }
             let profile = WateringProfile.forSpecies(plant.species.scientificName)
+            let awningDeployed = LightCalculator.isShadedByDeployedAwning(room: room, allRooms: rooms)
             let effectiveLight = LightCalculator.effectiveLightLevel(
                 latitude: latitude,
                 month: month,
                 room: room,
                 plantExposure: plant.lightExposure,
-                calibration: plant.lightCalibration
+                calibration: plant.lightCalibration,
+                awningDeployed: awningDeployed
             )
             let baseRecommendation = calculate(
                 profile: profile,
@@ -401,12 +451,14 @@ public enum WateringEngine {
         for plant in plants {
             guard let room = roomsByID[plant.roomID] else { continue }
             let profile = WateringProfile.forSpecies(plant.species.scientificName)
+            let awningDeployed = LightCalculator.isShadedByDeployedAwning(room: room, allRooms: rooms)
             let effectiveLight = LightCalculator.effectiveLightLevel(
                 latitude: latitude,
                 month: month,
                 room: room,
                 plantExposure: plant.lightExposure,
-                calibration: plant.lightCalibration
+                calibration: plant.lightCalibration,
+                awningDeployed: awningDeployed
             )
             let baseRecommendation = calculate(
                 profile: profile,

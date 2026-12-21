@@ -75,6 +75,8 @@ public enum EnvironmentAdviceKind: String, Sendable, Equatable {
     case ventilateRoom
     case nearActiveHeating
     case underActiveAC
+    case deployAwning
+    case retractAwning
     case frostWarning
     case heatwaveWarning
     case relocationTooDark
@@ -141,10 +143,10 @@ public enum EnvironmentAdvisor {
                 ))
             }
 
-            // 2. Proximidad directa a calefacción o aire acondicionado activos.
+            // 2. Proximidad directa a calefacción, aire acondicionado o bomba frío/calor activos.
             switch activeClimate {
             case .heating:
-                if plant.climateExposure == .nearHeating {
+                if plant.climateExposure == .nearHeating || plant.climateExposure == .underHeatPump {
                     advice.append(EnvironmentAdvice(
                         kind: .nearActiveHeating,
                         roomID: room.id,
@@ -153,7 +155,7 @@ public enum EnvironmentAdvisor {
                     ))
                 }
             case .cooling:
-                if plant.climateExposure == .underAC {
+                if plant.climateExposure == .underAC || plant.climateExposure == .underHeatPump {
                     advice.append(EnvironmentAdvice(
                         kind: .underActiveAC,
                         roomID: room.id,
@@ -190,6 +192,31 @@ public enum EnvironmentAdvisor {
             }
         }
 
+        // 5. Sugerencias para bajar o recoger el toldo retráctil según temperatura exterior.
+        let roomIDsWithPlants = Set(plants.map(\.roomID))
+        for room in rooms where room.hasRetractableAwning {
+            let linkedIndoor = rooms.filter { $0.shadedByRoomID == room.id }
+            let relevant = roomIDsWithPlants.contains(room.id) || linkedIndoor.contains(where: { roomIDsWithPlants.contains($0.id) })
+            guard relevant else { continue }
+
+            let linkedNames = linkedIndoor.map(\.name).joined(separator: ", ")
+            if !room.isAwningDeployed && forecast.maxTemperatureCelsius >= 29.0 {
+                let extra = linkedNames.isEmpty ? "" : " Protegerá también \(linkedNames)."
+                advice.append(EnvironmentAdvice(
+                    kind: .deployAwning,
+                    roomID: room.id,
+                    message: "Hace calor (\(Int(forecast.maxTemperatureCelsius.rounded())) °C): baja el toldo de \(room.name) para evitar quemaduras.\(extra)"
+                ))
+            } else if room.isAwningDeployed && forecast.maxTemperatureCelsius <= 22.0 {
+                let extra = linkedNames.isEmpty ? "" : " Así \(linkedNames) recuperará luz natural."
+                advice.append(EnvironmentAdvice(
+                    kind: .retractAwning,
+                    roomID: room.id,
+                    message: "Día templado (\(Int(forecast.maxTemperatureCelsius.rounded())) °C): puedes recoger el toldo de \(room.name).\(extra)"
+                ))
+            }
+        }
+
         return advice
     }
 
@@ -207,12 +234,14 @@ public enum EnvironmentAdvisor {
             guard let room = roomsByID[plant.roomID],
                   let needs = needsByPlantID[plant.id] else { continue }
 
+            let awningDeployed = LightCalculator.isShadedByDeployedAwning(room: room, allRooms: rooms)
             let effectiveLight = LightCalculator.effectiveLightLevel(
                 latitude: latitude,
                 month: month,
                 room: room,
                 plantExposure: plant.lightExposure,
-                calibration: plant.lightCalibration
+                calibration: plant.lightCalibration,
+                awningDeployed: awningDeployed
             )
 
             // 1. Planta exclusivamente de interior colocada en exterior.
@@ -289,7 +318,7 @@ public enum EnvironmentAdvisor {
         rooms.first { candidate in
             guard candidate.id != currentRoomID else { return false }
             if needs.indoorOnly && candidate.placement != .indoor { return false }
-            let candidateLight = LightCalculator.roomBaselineLight(room: candidate, latitude: latitude, month: month)
+            let candidateLight = LightCalculator.roomBaselineLight(room: candidate, allRooms: rooms, latitude: latitude, month: month)
             if !needs.toleratesDirectSun && candidateLight == .directSun { return false }
             return lightRank(candidateLight) >= lightRank(needs.minimumLight)
         }

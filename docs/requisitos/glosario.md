@@ -20,7 +20,13 @@ Términos que usamos siempre igual en los requisitos, en la app y en el código.
 | **Confianza** | Porcentaje (0–100 %) de seguridad de una especie candidata. Por debajo de un umbral bajo (p. ej. 30 %), la app avisa de que no está segura. |
 | **Ficha de cuidados** | Resumen práctico de la especie (luz, riego orientativo, humedad, temperatura, toxicidad para mascotas). Se resuelve primero desde la **base de datos local de plantas**, luego desde caché persistente local y solo por último con Gemini. |
 | **Base de datos local de plantas** | Catálogo integrado en Savia con 36 especies comunes en España (cuidados, riego base y necesidades de luz/frío) que evita consumir llamadas de IA y funciona sin conexión. |
-| **Calendario de riego** | Vista mensual dentro de la pestaña "Hoy" que proyecta los próximos riegos de cada planta, marcando cada día con gota y contador, y mostrando el detalle al seleccionarlo. |
+| **Calendario de riego** | Vista mensual dentro de la pestaña "Hoy" que proyecta los próximos riegos de cada planta, marcando cada día con gota y contador, y permitiendo abrir la ficha de cada planta. |
+| **Bomba de frío/calor** | Equipo split de interior que actúa como calefacción cuando la máxima exterior baja de 16 °C y como aire acondicionado cuando supera los 27 °C. |
+| **Toldo retráctil** | Toldo configurable en estancias (p. ej. terraza) cuyo estado bajado o recogido afecta a la luz calculada de esa estancia y de las estancias interiores vinculadas a su sombra. |
+| **Tamaño de maceta** | Escala de la planta/maceta (*Pequeña*, *Mediana* o *Grande*) que ajusta los mililitros y ligeramente el intervalo de riego. |
+| **Plato de agua** | Indica si la maceta tiene plato debajo para retener ligeramente el agua y mostrar un recordatorio de vaciar el sobrante. |
+| **Comprobación de sustrato** | Pregunta rápida antes de regar (*Seca*, *Algo húmeda*, *Húmeda o mojada*) que permite regar o posponer 2–3 días sin encharcar la planta. |
+| **Abono y preventivo antiplagas** | Recordatorios periódicos por estación y ubicación (reposo invernal sin abono; revisión y preventivo de plagas en temporada). |
 | **Clave de IA** | API key personal del usuario (Pl@ntNet o Gemini), guardada cifrada en el Llavero del iPhone y nunca incluida en el código. |
 | **Riego (M4)** | Recomendación de **cuándo** y **cuánto** (en ml) regar una planta según su especie, estancia, luz calculada, estación, climatización activa y previsión del tiempo (lluvia, humedad y evapotranspiración). |
 | **Evapotranspiración (ET₀)** | Medida diaria de cuánta agua pierden el suelo y las plantas por evaporación y transpiración según el clima (sol, temperatura, viento y humedad). |

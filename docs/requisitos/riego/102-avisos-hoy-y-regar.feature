@@ -18,12 +18,28 @@ Característica: Pantalla Hoy con avisos de riego, calendario y marcar como hech
     Entonces "Moni" desaparece de la lista "Regar hoy"
     Y en la ficha de "Moni" aparece registrada la fecha de hoy y su próximo riego recalculado
 
-  Escenario: Cambiar a la vista Calendario y ver los riegos del mes
+  Escenario: Marcar todos los riegos pendientes de hoy con un solo botón
+    Dado que tengo varias plantas en "Regar hoy"
+    Cuando pulso "Marcar todos"
+    Entonces todas las plantas pendientes quedan registradas como regadas hoy y recalculan su próximo riego
+
+  Escenario: Comprobar si el sustrato está húmedo antes de regar
+    Dado que estoy viendo una planta en "Regar hoy"
+    Cuando pulso "Tierra" y elijo "Algo húmeda" o "Húmeda o mojada"
+    Entonces el riego se pospone sin marcar la planta como regada
+
+  Escenario: Cambiar a la vista Calendario y abrir una planta desde un día
     Dado que tengo "Moni" en "Salón" con riego previsto hoy
     Cuando cambio a la vista "Calendario" dentro de "Hoy"
     Entonces veo el mes actual con los días que tienen riego marcados con un icono de gota y contador
     Y al pulsar un día veo qué plantas toca regar, su estancia y sus mililitros
+    Y al pulsar una planta se abre su ficha mostrando su próximo riego
     Y puedo avanzar o retroceder de mes
+
+  Escenario: Ver recomendaciones de abono y prevención antiplagas
+    Dado que tengo plantas en temporada de crecimiento
+    Cuando abro la pantalla "Hoy" o la ficha de una planta
+    Entonces veo cuándo toca abonar o aplicar preventivo antiplagas y puedo marcarlo como hecho
 
   Escenario: Ver la sección "Puedes saltártelo" cuando llueve para plantas de exterior
     Dado que tengo "Romero" en "Terraza" (exterior) con riego previsto hoy

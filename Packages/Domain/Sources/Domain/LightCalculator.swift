@@ -13,12 +13,25 @@ public enum LightCalculator {
         }
     }
 
+    public static func isShadedByDeployedAwning(room: Room, allRooms: [Room]) -> Bool {
+        if room.hasRetractableAwning && room.isAwningDeployed {
+            return true
+        }
+        if let shadingID = room.shadedByRoomID,
+           let parentRoom = allRooms.first(where: { $0.id == shadingID }),
+           parentRoom.hasRetractableAwning && parentRoom.isAwningDeployed {
+            return true
+        }
+        return false
+    }
+
     public static func effectiveLightLevel(
         latitude: Double = 40.42,
         month: Int = 4,
         room: Room,
         plantExposure: PlantLightExposure? = nil,
-        calibration: LightCalibration = .auto
+        calibration: LightCalibration = .auto,
+        awningDeployed: Bool = false
     ) -> LightLevel {
         let exposure = normalizeExposure(plantExposure, for: room.placement)
         let isSouthern = latitude < 0
@@ -30,8 +43,14 @@ public enum LightCalculator {
         score += seasonScore(activeSeason, absoluteLatitude: absLat)
         score += obstructionScore(room.skyObstruction)
         score += exposureScore(exposure)
+        if awningDeployed {
+            score -= 1.0
+        }
 
         var rank = scoreToRank(score)
+        if awningDeployed {
+            rank = min(rank, 2)
+        }
 
         // Topes físicos antes de aplicar la calibración manual.
         let polarFacing = isPolarFacing(room.orientation, isSouthernHemisphere: isSouthern)
@@ -56,30 +75,36 @@ public enum LightCalculator {
         latitude: Double,
         date: Date,
         room: Room,
+        allRooms: [Room] = [],
         plant: Plant,
         calendar: Calendar = Calendar(identifier: .gregorian)
     ) -> LightLevel {
         let month = calendar.component(.month, from: date)
+        let shaded = isShadedByDeployedAwning(room: room, allRooms: allRooms)
         return effectiveLightLevel(
             latitude: latitude,
             month: month,
             room: room,
             plantExposure: plant.lightExposure,
-            calibration: plant.lightCalibration
+            calibration: plant.lightCalibration,
+            awningDeployed: shaded
         )
     }
 
     public static func roomBaselineLight(
         room: Room,
+        allRooms: [Room] = [],
         latitude: Double = 40.42,
         month: Int = 4
     ) -> LightLevel {
-        effectiveLightLevel(
+        let shaded = isShadedByDeployedAwning(room: room, allRooms: allRooms)
+        return effectiveLightLevel(
             latitude: latitude,
             month: month,
             room: room,
             plantExposure: PlantLightExposure.defaultValue(for: room.placement),
-            calibration: .auto
+            calibration: .auto,
+            awningDeployed: shaded
         )
     }
 

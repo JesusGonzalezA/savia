@@ -108,6 +108,38 @@ struct LightCalculatorTests {
         #expect(LightCalculator.effectiveLightLevel(latitude: 40.42, month: 7, room: sunnyRoom, plantExposure: .outdoorFullSky, calibration: .brighter) == .directSun)
     }
 
+    @Test("Toldo bajado reduce la luz propia y la de la estancia interior vinculada")
+    func deployedAwningShadesRoomAndLinkedIndoorRoom() throws {
+        let terraza = try Room(
+            name: "Terraza",
+            placement: .outdoor,
+            orientation: .south,
+            skyObstruction: .openSky,
+            hasRetractableAwning: true,
+            isAwningDeployed: true
+        )
+        let salon = try Room(
+            name: "Salón",
+            placement: .indoor,
+            orientation: .south,
+            skyObstruction: .openSky,
+            shadedByRoomID: terraza.id
+        )
+        let terrazaSinToldo = try Room(name: "Terraza", placement: .outdoor, orientation: .south, skyObstruction: .openSky)
+        let salonSinToldo = try Room(name: "Salón", placement: .indoor, orientation: .south, skyObstruction: .openSky)
+
+        #expect(LightCalculator.isShadedByDeployedAwning(room: terraza, allRooms: [terraza, salon]) == true)
+        #expect(LightCalculator.isShadedByDeployedAwning(room: salon, allRooms: [terraza, salon]) == true)
+
+        let terrazaShaded = LightCalculator.effectiveLightLevel(latitude: 40.42, month: 7, room: terraza, plantExposure: .outdoorFullSky, awningDeployed: true)
+        let terrazaUnshaded = LightCalculator.effectiveLightLevel(latitude: 40.42, month: 7, room: terrazaSinToldo, plantExposure: .outdoorFullSky, awningDeployed: false)
+        #expect(rank(terrazaShaded) < rank(terrazaUnshaded))
+
+        let salonShaded = LightCalculator.effectiveLightLevel(latitude: 40.42, month: 7, room: salon, plantExposure: .windowSill, awningDeployed: true)
+        let salonUnshaded = LightCalculator.effectiveLightLevel(latitude: 40.42, month: 7, room: salonSinToldo, plantExposure: .windowSill, awningDeployed: false)
+        #expect(rank(salonShaded) < rank(salonUnshaded))
+    }
+
     private func rank(_ level: LightLevel) -> Int {
         switch level {
         case .low: 0

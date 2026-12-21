@@ -171,16 +171,31 @@ struct WateringCalendarView: View {
                 ForEach(events) { event in
                     SaviaCard(isCompact: true) {
                         HStack(spacing: SaviaSpacing.md) {
-                            VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
-                                Text(event.plantDisplayName)
-                                    .font(SaviaTypography.bodyStrong)
-                                    .foregroundStyle(SaviaColor.text)
-                                Text("\(event.roomName) · Cada \(event.intervalDays) días")
-                                    .font(SaviaTypography.subhead)
-                                    .foregroundStyle(SaviaColor.textMuted)
-                                SaviaBadge("\(event.amountMilliliters) ml", tone: .water, icon: "drop.fill")
+                            NavigationLink {
+                                PlantDetailView(store: store, plantID: event.plantID)
+                            } label: {
+                                HStack(spacing: SaviaSpacing.sm) {
+                                    VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                                        Text(event.plantDisplayName)
+                                            .font(SaviaTypography.bodyStrong)
+                                            .foregroundStyle(SaviaColor.text)
+                                        Text("\(event.roomName) · Cada \(event.intervalDays) días")
+                                            .font(SaviaTypography.subhead)
+                                            .foregroundStyle(SaviaColor.textMuted)
+                                        SaviaBadge("\(event.amountMilliliters) ml", tone: .water, icon: "drop.fill")
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    Image(systemName: "chevron.right")
+                                        .font(SaviaTypography.caption)
+                                        .foregroundStyle(SaviaColor.textMuted)
+                                        .accessibilityHidden(true)
+                                }
+                                .contentShape(Rectangle())
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("Ver ficha de \(event.plantDisplayName), \(event.roomName), \(event.amountMilliliters) mililitros")
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .buttonStyle(.plain)
 
                             if isToday {
                                 SaviaButton("Hecho", size: .compact, icon: "checkmark") {

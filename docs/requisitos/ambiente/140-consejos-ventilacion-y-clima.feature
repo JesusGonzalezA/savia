@@ -12,10 +12,15 @@ Característica: Consejos de ventilación, climatización activa, heladas y olas
     Entonces se genera un consejo recomendando ventilar "Salón" unos minutos al día
     Y cuando el tiempo exterior es templado (20 °C) no se genera ese consejo de ventilación
 
-  Escenario: Avisar si una planta está junto a la calefacción o bajo el aire activo
-    Dado que tengo "Moni" junto a la calefacción en "Salón" y "Potus" bajo el aire en "Estudio"
-    Cuando la máxima exterior baja de 16 °C se genera un aviso de proximidad a calefacción activa para "Moni"
+  Escenario: Avisar si una planta está junto a la calefacción, bajo el aire o bajo bomba frío/calor activa
+    Dado que tengo "Moni" junto a la calefacción en "Salón" y "Potus" bajo bomba frío/calor en "Estudio"
+    Cuando la máxima exterior baja de 16 °C se genera un aviso de proximidad a calefacción activa para "Moni" y "Potus"
     Y cuando la máxima exterior supera los 27 °C se genera un aviso de proximidad a aire acondicionado activo para "Potus"
+
+  Escenario: Sugerir bajar o recoger el toldo retráctil según la temperatura exterior
+    Dado que "Terraza" tiene toldo retráctil
+    Cuando la máxima exterior alcanza o supera 29 °C y el toldo está recogido se sugiere bajarlo
+    Y cuando la máxima exterior es de 22 °C o menos y el toldo está bajado se sugiere recogerlo para recuperar luz natural
 
   Escenario: No recomendar ventilar una estancia sin ventana que se pueda abrir
     Dado que tengo plantas en "Pasillo" (interior, sin ventana que se pueda abrir y con calefacción)

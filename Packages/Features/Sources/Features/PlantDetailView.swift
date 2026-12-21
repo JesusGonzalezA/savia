@@ -33,7 +33,10 @@ struct PlantDetailView: View {
                 let room = store.room(for: plant.roomID)
                 VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
                     headerSection(plant: plant, room: room)
-                    wateringStatusSection(plant: plant)
+                    wateringStatusSection(plant: plant, room: room)
+                    if let room {
+                        careScheduleSection(plant: plant, room: room)
+                    }
                     if let tip = store.relocationAdvice(for: plant.id) {
                         SaviaBanner(
                             variant: .info,
@@ -142,11 +145,15 @@ struct PlantDetailView: View {
                         }
                         HStack(spacing: SaviaSpacing.xs) {
                             SaviaBadge(plant.lightExposure.shortName, tone: .neutral, icon: "mappin")
+                            SaviaBadge(plant.size.displayName, tone: .neutral, icon: "leaf")
+                            if plant.hasDrainageSaucer {
+                                SaviaBadge("Con plato", tone: .water, icon: "drop")
+                            }
                             if plant.climateExposure != .away {
                                 SaviaBadge(
                                     plant.climateExposure.displayName,
                                     tone: .warn,
-                                    icon: plant.climateExposure == .nearHeating ? "flame" : "snowflake"
+                                    icon: plant.climateExposure == .nearHeating ? "flame" : (plant.climateExposure == .underHeatPump ? "wind" : "snowflake")
                                 )
                             }
                         }
@@ -157,46 +164,105 @@ struct PlantDetailView: View {
         }
     }
 
-    private func wateringStatusSection(plant: Plant) -> some View {
+    private func wateringStatusSection(plant: Plant, room: Room?) -> some View {
         let calendar = Calendar.current
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "es_ES")
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+
+        let rec = room.map { store.wateringRecommendation(for: plant, in: $0) }
+        let intervalDays = plant.customWateringIntervalDays ?? rec?.intervalDays ?? 7
         let lastText: String = {
             guard let last = plant.lastWateredAt else { return "Sin riegos registrados" }
             if calendar.isDateInToday(last) { return "Regada hoy" }
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "es_ES")
-            formatter.dateStyle = .medium
-            formatter.timeStyle = .none
             return "Último riego: \(formatter.string(from: last))"
         }()
         let nextText: String = {
-            guard let next = plant.nextWateringDate else { return "Pendiente hoy" }
+            guard let next = plant.nextWateringDate else { return "Próximo riego: hoy" }
             if calendar.isDateInToday(next) { return "Próximo riego: hoy" }
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "es_ES")
-            formatter.dateStyle = .medium
-            formatter.timeStyle = .none
             return "Próximo riego: \(formatter.string(from: next))"
         }()
+        let amountText = rec.map { "\($0.amountMilliliters) ml · cada \(intervalDays) días" } ?? "Cada \(intervalDays) días"
 
         return SaviaCard(isCompact: true) {
-            HStack(spacing: SaviaSpacing.md) {
-                Image(systemName: "drop.fill")
-                    .font(SaviaTypography.title)
-                    .foregroundStyle(SaviaColor.water)
-                    .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                HStack(spacing: SaviaSpacing.md) {
+                    Image(systemName: "drop.fill")
+                        .font(SaviaTypography.title)
+                        .foregroundStyle(SaviaColor.water)
+                        .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
-                    Text(lastText)
-                        .font(SaviaTypography.bodyStrong)
-                        .foregroundStyle(SaviaColor.text)
-                    Text(nextText)
-                        .font(SaviaTypography.subhead)
+                    VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                        Text(nextText)
+                            .font(SaviaTypography.bodyStrong)
+                            .foregroundStyle(SaviaColor.text)
+                        Text("\(lastText) · \(amountText)")
+                            .font(SaviaTypography.subhead)
+                            .foregroundStyle(SaviaColor.textMuted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                if plant.hasDrainageSaucer {
+                    Text("Tiene plato: vacía el agua sobrante 15 minutos después de regar.")
+                        .font(SaviaTypography.caption)
                         .foregroundStyle(SaviaColor.textMuted)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func careScheduleSection(plant: Plant, room: Room) -> some View {
+        let status = store.careStatus(for: plant, in: room)
+        return VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+            Text("Abono y antiplagas")
+                .font(SaviaTypography.headline)
+                .foregroundStyle(SaviaColor.text)
+
+            SaviaCard(isCompact: true) {
+                VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+                    HStack(alignment: .center, spacing: SaviaSpacing.sm) {
+                        VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                            Text("Abonar / fertilizar")
+                                .font(SaviaTypography.bodyStrong)
+                                .foregroundStyle(SaviaColor.text)
+                            Text(status.fertilizeSummary)
+                                .font(SaviaTypography.subhead)
+                                .foregroundStyle(SaviaColor.textMuted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        if status.nextFertilizeDate != nil {
+                            SaviaButton("Abonar", variant: .secondary, size: .compact) {
+                                Task { try? await store.markFertilized(plantID: plant.id) }
+                            }
+                            .accessibilityLabel("Marcar abono hecho hoy")
+                        }
+                    }
+
+                    Divider()
+
+                    HStack(alignment: .center, spacing: SaviaSpacing.sm) {
+                        VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                            Text("Preventivo antiplagas")
+                                .font(SaviaTypography.bodyStrong)
+                                .foregroundStyle(SaviaColor.text)
+                            Text(status.preventiveSummary)
+                                .font(SaviaTypography.subhead)
+                                .foregroundStyle(SaviaColor.textMuted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        SaviaButton("Hecho", variant: .secondary, size: .compact) {
+                            Task { try? await store.markPreventiveTreatmentDone(plantID: plant.id) }
+                        }
+                        .accessibilityLabel("Marcar preventivo antiplagas hecho hoy")
+                    }
+                }
+            }
+        }
     }
 
     private func careSection(plant: Plant) -> some View {
@@ -209,14 +275,18 @@ struct PlantDetailView: View {
                 ProgressView("Preparando ficha de cuidados...")
                     .frame(maxWidth: .infinity, minHeight: SaviaTouchTarget.minSize)
             } else if let careGuide {
-                LazyVGrid(
-                    columns: [GridItem(.flexible()), GridItem(.flexible())],
-                    spacing: SaviaSpacing.sm
-                ) {
-                    careCard(title: "Luz", icon: "sun.max", value: careGuide.lightSummary)
-                    careCard(title: "Riego", icon: "drop", value: careGuide.wateringSummary)
-                    careCard(title: "Humedad", icon: "humidity", value: careGuide.humiditySummary)
-                    careCard(title: "Temperatura", icon: "thermometer.medium", value: careGuide.temperatureSummary)
+                VStack(spacing: SaviaSpacing.sm) {
+                    HStack(alignment: .top, spacing: SaviaSpacing.sm) {
+                        careCard(title: "Luz", icon: "sun.max", value: careGuide.lightSummary)
+                        careCard(title: "Riego", icon: "drop", value: careGuide.wateringSummary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(alignment: .top, spacing: SaviaSpacing.sm) {
+                        careCard(title: "Humedad", icon: "humidity", value: careGuide.humiditySummary)
+                        careCard(title: "Temperatura", icon: "thermometer.medium", value: careGuide.temperatureSummary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if careGuide.toxicToPets {
@@ -262,7 +332,10 @@ struct PlantDetailView: View {
                 Text(value)
                     .font(SaviaTypography.subhead.weight(.semibold))
                     .foregroundStyle(SaviaColor.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .accessibilityElement(children: .combine)
     }
@@ -348,6 +421,8 @@ private struct EditPlantSheet: View {
     @State private var lightExposure: PlantLightExposure
     @State private var lightCalibration: LightCalibration
     @State private var climateExposure: ClimateExposure
+    @State private var plantSize: PlantSize
+    @State private var hasDrainageSaucer: Bool
     @State private var errorMessage: String?
 
     init(store: GardenStore, plant: Plant) {
@@ -358,6 +433,8 @@ private struct EditPlantSheet: View {
         _lightExposure = State(initialValue: plant.lightExposure)
         _lightCalibration = State(initialValue: plant.lightCalibration)
         _climateExposure = State(initialValue: plant.climateExposure)
+        _plantSize = State(initialValue: plant.size)
+        _hasDrainageSaucer = State(initialValue: plant.hasDrainageSaucer)
     }
 
     var body: some View {
@@ -460,6 +537,30 @@ private struct EditPlantSheet: View {
                                 )
                             }
 
+                            VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                                Text("Tamaño de planta y maceta")
+                                    .font(SaviaTypography.bodyStrong)
+                                    .foregroundStyle(SaviaColor.text)
+
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: SaviaSpacing.xs) {
+                                        ForEach(PlantSize.allCases, id: \.self) { size in
+                                            SaviaChip(size.displayName, icon: "leaf", isSelected: plantSize == size) {
+                                                plantSize = size
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SaviaCard(isCompact: true) {
+                                    SaviaToggle(
+                                        "Tiene plato de agua",
+                                        subtitle: "Te avisaremos para vaciar el sobrante tras regar",
+                                        isOn: $hasDrainageSaucer
+                                    )
+                                }
+                            }
+
                             if climateOptions.count > 1 {
                                 VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
                                     Text("Proximidad a climatización")
@@ -525,7 +626,11 @@ private struct EditPlantSheet: View {
                 customWateringIntervalDays: plant.customWateringIntervalDays,
                 lightExposure: lightExposure,
                 lightCalibration: lightCalibration,
-                climateExposure: climateExposure
+                climateExposure: climateExposure,
+                size: plantSize,
+                hasDrainageSaucer: hasDrainageSaucer,
+                lastFertilizedAt: plant.lastFertilizedAt,
+                lastPreventiveTreatmentAt: plant.lastPreventiveTreatmentAt
             )
             try await store.updatePlant(updatedPlant)
             dismiss()

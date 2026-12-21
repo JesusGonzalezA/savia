@@ -16,6 +16,7 @@ public final class GardenStore {
 
     public private(set) var weather: DailyWeatherSummary?
     public private(set) var todayPlan: TodayWateringPlan = .empty
+    public private(set) var careRecommendations: [CareRecommendation] = []
     public private(set) var environmentAdvice: [EnvironmentAdvice] = []
     public private(set) var relocationAdvice: [EnvironmentAdvice] = []
     public private(set) var reminderSettings: DailyReminderSettings = DailyReminderSettings()
@@ -87,6 +88,7 @@ public final class GardenStore {
         guard let house else {
             weather = nil
             todayPlan = .empty
+            careRecommendations = []
             environmentAdvice = []
             relocationAdvice = []
             await notificationScheduler.syncPendingCount(0)
@@ -118,6 +120,13 @@ public final class GardenStore {
             calendar: calendar
         )
         todayPlan = plan
+        careRecommendations = CareScheduler.dueRecommendations(
+            plants: plants,
+            rooms: rooms,
+            now: now,
+            latitude: latitude,
+            calendar: calendar
+        )
 
         let needsByPlantID = Dictionary(
             uniqueKeysWithValues: plants.map { ($0.id, SpeciesEnvironmentNeeds.forSpecies($0.species.scientificName)) }
@@ -153,7 +162,7 @@ public final class GardenStore {
     public func baselineLight(for room: Room, now: Date = .now) -> LightLevel {
         let month = Calendar(identifier: .gregorian).component(.month, from: now)
         let latitude = house?.location.latitude ?? 40.42
-        return LightCalculator.roomBaselineLight(room: room, latitude: latitude, month: month)
+        return LightCalculator.roomBaselineLight(room: room, allRooms: rooms, latitude: latitude, month: month)
     }
 
     public func effectiveLight(
@@ -166,6 +175,7 @@ public final class GardenStore {
             latitude: latitude,
             date: now,
             room: room,
+            allRooms: rooms,
             plant: plant
         )
     }
@@ -178,13 +188,48 @@ public final class GardenStore {
     ) -> LightLevel {
         let month = Calendar(identifier: .gregorian).component(.month, from: now)
         let latitude = house?.location.latitude ?? 40.42
+        let awningDeployed = LightCalculator.isShadedByDeployedAwning(room: room, allRooms: rooms)
         return LightCalculator.effectiveLightLevel(
             latitude: latitude,
             month: month,
             room: room,
             plantExposure: exposure,
-            calibration: calibration
+            calibration: calibration,
+            awningDeployed: awningDeployed
         )
+    }
+
+    public func wateringRecommendation(
+        for plant: Plant,
+        in room: Room,
+        now: Date = .now
+    ) -> WateringRecommendation {
+        let currentWeather = weather ?? DailyWeatherSummary(
+            temperatureCelsius: 14,
+            expectedRainMillimetersTomorrow: 0,
+            evapotranspirationMillimeters: 2.5
+        )
+        let latitude = house?.location.latitude ?? 40.42
+        let month = Calendar(identifier: .gregorian).component(.month, from: now)
+        let season = LightCalculator.season(forMonth: month, latitude: latitude)
+        let effectiveLight = effectiveLight(for: plant, in: room, now: now)
+        return WateringEngine.calculate(
+            profile: WateringProfile.forSpecies(plant.species.scientificName),
+            room: room,
+            plant: plant,
+            effectiveLight: effectiveLight,
+            season: season,
+            weather: currentWeather
+        )
+    }
+
+    public func careStatus(
+        for plant: Plant,
+        in room: Room,
+        now: Date = .now
+    ) -> PlantCareStatus {
+        let latitude = house?.location.latitude ?? 40.42
+        return CareScheduler.status(for: plant, in: room, now: now, latitude: latitude)
     }
 
     public func relocationAdvice(for plantID: UUID) -> EnvironmentAdvice? {
@@ -337,7 +382,8 @@ public final class GardenStore {
             month: month,
             room: room,
             plantExposure: plant.lightExposure,
-            calibration: plant.lightCalibration
+            calibration: plant.lightCalibration,
+            awningDeployed: LightCalculator.isShadedByDeployedAwning(room: room, allRooms: rooms)
         )
         let rec = WateringEngine.calculate(
             profile: profile,
@@ -351,6 +397,65 @@ public final class GardenStore {
         plant.lastWateredAt = now
         plant.nextWateringDate = WateringEngine.nextWateringDate(from: now, intervalDays: interval)
         try await repository.updatePlant(plant)
+        await load()
+    }
+
+    public func markAllDueTodayWatered(now: Date = .now) async throws {
+        let ids = todayPlan.dueToday.map(\.plantID)
+        guard !ids.isEmpty else { return }
+        for plantID in ids {
+            guard var plant = plants.first(where: { $0.id == plantID }),
+                  let room = room(for: plant.roomID) else { continue }
+            let rec = wateringRecommendation(for: plant, in: room, now: now)
+            let interval = plant.customWateringIntervalDays ?? rec.intervalDays
+            plant.lastWateredAt = now
+            plant.nextWateringDate = WateringEngine.nextWateringDate(from: now, intervalDays: interval)
+            try await repository.updatePlant(plant)
+        }
+        await load()
+    }
+
+    public func deferWateringForMoisture(
+        plantID: UUID,
+        moisture: SubstrateMoistureCheck,
+        now: Date = .now
+    ) async throws {
+        if moisture == .dry {
+            try await markWatered(plantID: plantID, now: now)
+            return
+        }
+        guard var plant = plants.first(where: { $0.id == plantID }) else {
+            throw PlantValidationError.plantNotFound
+        }
+        plant.nextWateringDate = WateringEngine.postponedDate(for: moisture, from: now)
+        try await repository.updatePlant(plant)
+        await load()
+    }
+
+    public func markFertilized(plantID: UUID, now: Date = .now) async throws {
+        guard var plant = plants.first(where: { $0.id == plantID }) else {
+            throw PlantValidationError.plantNotFound
+        }
+        plant.lastFertilizedAt = now
+        try await repository.updatePlant(plant)
+        await load()
+    }
+
+    public func markPreventiveTreatmentDone(plantID: UUID, now: Date = .now) async throws {
+        guard var plant = plants.first(where: { $0.id == plantID }) else {
+            throw PlantValidationError.plantNotFound
+        }
+        plant.lastPreventiveTreatmentAt = now
+        try await repository.updatePlant(plant)
+        await load()
+    }
+
+    public func toggleAwning(roomID: UUID) async throws {
+        guard var target = rooms.first(where: { $0.id == roomID }), target.hasRetractableAwning else {
+            return
+        }
+        target.isAwningDeployed.toggle()
+        try await repository.updateRoom(target)
         await load()
     }
 
@@ -439,7 +544,9 @@ public final class GardenStore {
         photoData: Data?,
         lightExposure: PlantLightExposure? = nil,
         lightCalibration: LightCalibration = .auto,
-        climateExposure: ClimateExposure = .away
+        climateExposure: ClimateExposure = .away,
+        size: PlantSize = .medium,
+        hasDrainageSaucer: Bool = false
     ) async throws {
         let targetRoom = room(for: roomID)
         let resolvedExposure = lightExposure ?? PlantLightExposure.defaultValue(for: targetRoom?.placement ?? .indoor)
@@ -456,7 +563,9 @@ public final class GardenStore {
             photoData: photoData,
             lightExposure: resolvedExposure,
             lightCalibration: lightCalibration,
-            climateExposure: resolvedClimate
+            climateExposure: resolvedClimate,
+            size: size,
+            hasDrainageSaucer: hasDrainageSaucer
         )
         try await repository.addPlant(plant)
         await load()

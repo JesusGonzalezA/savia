@@ -282,4 +282,55 @@ struct WateringEngineTests {
         let inSevenDays = calendar.date(byAdding: .day, value: 7, to: today)!
         #expect((schedule[inSevenDays] ?? []).contains { $0.plantDisplayName == "Moni" })
     }
+
+    @Test("Tamaño de planta/maceta y plato de agua ajustan mililitros e intervalo")
+    func plantSizeAndSaucerAdjustWatering() throws {
+        let salon = try Room(name: "Salón", placement: .indoor, skyObstruction: .streetOrBuildings)
+        let species = try Species(scientificName: "Monstera deliciosa")
+        let small = try Plant(species: species, roomID: salon.id, size: .small)
+        let medium = try Plant(species: species, roomID: salon.id, size: .medium)
+        let large = try Plant(species: species, roomID: salon.id, size: .large)
+        let withSaucer = try Plant(species: species, roomID: salon.id, size: .large, hasDrainageSaucer: true)
+
+        let smallRec = WateringEngine.calculate(profile: .monstera, room: salon, plant: small, season: .spring, weather: mildWeather)
+        let mediumRec = WateringEngine.calculate(profile: .monstera, room: salon, plant: medium, season: .spring, weather: mildWeather)
+        let largeRec = WateringEngine.calculate(profile: .monstera, room: salon, plant: large, season: .spring, weather: mildWeather)
+        let saucerRec = WateringEngine.calculate(profile: .monstera, room: salon, plant: withSaucer, season: .spring, weather: mildWeather)
+
+        #expect(smallRec.amountMilliliters < mediumRec.amountMilliliters)
+        #expect(mediumRec.amountMilliliters < largeRec.amountMilliliters)
+        #expect(largeRec.intervalDays >= smallRec.intervalDays)
+        #expect(saucerRec.intervalDays >= largeRec.intervalDays)
+    }
+
+    @Test("Bomba frío/calor actúa como calefacción en frío y aire en calor")
+    func heatPumpActivatesForBothColdAndHot() throws {
+        let pumpRoom = try Room(name: "Salón", placement: .indoor, hasHeatPump: true)
+        let plainRoom = try Room(name: "Salón", placement: .indoor)
+        let species = try Species(scientificName: "Monstera deliciosa")
+        let underPump = try Plant(species: species, roomID: pumpRoom.id, climateExposure: .underHeatPump)
+
+        #expect(WateringEngine.activeClimateMode(for: pumpRoom, weather: mildWeather) == .none)
+        #expect(WateringEngine.activeClimateMode(for: pumpRoom, weather: coldWeather) == .heating(targetCelsius: 21))
+        #expect(WateringEngine.activeClimateMode(for: pumpRoom, weather: hotWeather) == .cooling(targetCelsius: 24))
+
+        let plainCold = WateringEngine.calculate(profile: .monstera, room: plainRoom, season: .winter, weather: coldWeather)
+        let pumpCold = WateringEngine.calculate(profile: .monstera, room: pumpRoom, plant: underPump, season: .winter, weather: coldWeather)
+        #expect(pumpCold.intervalDays < plainCold.intervalDays)
+
+        let plainHot = WateringEngine.calculate(profile: .monstera, room: plainRoom, season: .summer, weather: hotWeather)
+        let pumpHot = WateringEngine.calculate(profile: .monstera, room: pumpRoom, plant: underPump, season: .summer, weather: hotWeather)
+        #expect(pumpHot.intervalDays < plainHot.intervalDays)
+    }
+
+    @Test("Comprobación de sustrato pospone 0, 2 o 3 días")
+    func substrateMoisturePostponesCorrectly() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 21))!
+
+        #expect(WateringEngine.postponedDate(for: .dry, from: today, calendar: calendar) == today)
+        #expect(WateringEngine.postponedDate(for: .slightlyMoist, from: today, calendar: calendar) == calendar.date(byAdding: .day, value: 2, to: today)!)
+        #expect(WateringEngine.postponedDate(for: .wet, from: today, calendar: calendar) == calendar.date(byAdding: .day, value: 3, to: today)!)
+    }
 }

@@ -47,6 +47,22 @@ Característica: Cálculo de cuánto y cuándo regar cada planta
     Cuando se calcula el próximo riego
     Entonces el intervalo entre riegos se alarga y los mililitros recomendados disminuyen
 
+  Escenario: El tamaño de la planta y el plato de agua ajustan la cantidad y frecuencia
+    Dado que tengo dos "Monstera deliciosa" iguales en el mismo "Salón"
+    Cuando una es de tamaño "Pequeña" y otra es de tamaño "Grande"
+    Entonces la "Grande" recibe más mililitros y se riega con un intervalo ligeramente mayor
+    Y si una planta tiene plato de agua su intervalo se alarga ligeramente por retención
+
+  Escenario: La bomba de frío/calor y el toldo bajado ajustan el riego
+    Dado que el "Salón" tiene bomba de frío/calor y recibe sombra del toldo de "Terraza"
+    Cuando hace frío (< 16 °C) o calor (> 27 °C) la bomba acorta el intervalo de riego
+    Y cuando el toldo está bajado se reduce la luz solar calculada y el consumo de agua
+
+  Escenario: Al comprobar el sustrato húmedo se pospone el riego sin regar todavía
+    Dado que una planta toca regarse hoy
+    Cuando indico que el sustrato está "Algo húmeda" o "Húmeda o mojada"
+    Entonces su próximo riego se pospone 2 o 3 días respectivamente
+
   Escenario: Al registrar un riego se calcula la siguiente fecha desde hoy
     Dado que mi planta "Moni" tenía riego previsto para hoy con frecuencia de cada 7 días
     Cuando registro que la he regado hoy

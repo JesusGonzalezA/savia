@@ -90,16 +90,56 @@ public enum LightCalibration: Int, Sendable, Equatable, Codable, CaseIterable {
     }
 }
 
+public enum PlantSize: String, Sendable, Equatable, Codable, CaseIterable {
+    case small
+    case medium
+    case large
+
+    public var displayName: String {
+        switch self {
+        case .small: "Pequeña"
+        case .medium: "Mediana"
+        case .large: "Grande"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .small: "Maceta < 12 cm"
+        case .medium: "Maceta 12–20 cm"
+        case .large: "Maceta > 20 cm"
+        }
+    }
+
+    public var waterMultiplier: Double {
+        switch self {
+        case .small: 0.60
+        case .medium: 1.0
+        case .large: 1.65
+        }
+    }
+
+    public var intervalMultiplier: Double {
+        switch self {
+        case .small: 0.90
+        case .medium: 1.0
+        case .large: 1.15
+        }
+    }
+}
+
 public enum ClimateExposure: String, Sendable, Equatable, Codable, CaseIterable {
     case away
     case nearHeating
     case underAC
+    case underHeatPump
 
     public var displayName: String {
         switch self {
         case .away: "Alejada"
         case .nearHeating: "Junto a calefacción"
         case .underAC: "Bajo el aire acondicionado"
+        case .underHeatPump: "Bajo bomba frío/calor"
         }
     }
 
@@ -108,6 +148,7 @@ public enum ClimateExposure: String, Sendable, Equatable, Codable, CaseIterable 
         guard room.placement == .indoor else { return options }
         if room.hasHeating { options.append(.nearHeating) }
         if room.hasAirConditioning { options.append(.underAC) }
+        if room.hasHeatPump { options.append(.underHeatPump) }
         return options
     }
 }
@@ -135,6 +176,10 @@ public struct Plant: Identifiable, Sendable, Equatable, Codable {
     public var lightExposure: PlantLightExposure
     public var lightCalibration: LightCalibration
     public var climateExposure: ClimateExposure
+    public var size: PlantSize
+    public var hasDrainageSaucer: Bool
+    public var lastFertilizedAt: Date?
+    public var lastPreventiveTreatmentAt: Date?
 
     public init(
         id: UUID = UUID(),
@@ -147,7 +192,11 @@ public struct Plant: Identifiable, Sendable, Equatable, Codable {
         customWateringIntervalDays: Int? = nil,
         lightExposure: PlantLightExposure = .nearWindow,
         lightCalibration: LightCalibration = .auto,
-        climateExposure: ClimateExposure = .away
+        climateExposure: ClimateExposure = .away,
+        size: PlantSize = .medium,
+        hasDrainageSaucer: Bool = false,
+        lastFertilizedAt: Date? = nil,
+        lastPreventiveTreatmentAt: Date? = nil
     ) throws {
         let cleanedNickname = nickname?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let cleanedNickname, !cleanedNickname.isEmpty {
@@ -168,6 +217,10 @@ public struct Plant: Identifiable, Sendable, Equatable, Codable {
         self.lightExposure = lightExposure
         self.lightCalibration = lightCalibration
         self.climateExposure = climateExposure
+        self.size = size
+        self.hasDrainageSaucer = hasDrainageSaucer
+        self.lastFertilizedAt = lastFertilizedAt
+        self.lastPreventiveTreatmentAt = lastPreventiveTreatmentAt
     }
 
     public var baseDisplayName: String {

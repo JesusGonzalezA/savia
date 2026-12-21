@@ -20,6 +20,8 @@ struct AddPlantSheet: View {
     @State private var lightExposure: PlantLightExposure = .nearWindow
     @State private var lightCalibration: LightCalibration = .auto
     @State private var climateExposure: ClimateExposure = .away
+    @State private var plantSize: PlantSize = .medium
+    @State private var hasDrainageSaucer = false
     @State private var photoData: Data?
     @State private var isIdentifying = false
     @State private var errorMessage: String?
@@ -411,6 +413,35 @@ struct AddPlantSheet: View {
                 )
             }
 
+            VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                Text("Tamaño de planta y maceta")
+                    .font(SaviaTypography.bodyStrong)
+                    .foregroundStyle(SaviaColor.text)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: SaviaSpacing.xs) {
+                        ForEach(PlantSize.allCases, id: \.self) { size in
+                            SaviaChip(
+                                "\(size.displayName)",
+                                icon: "leaf",
+                                isSelected: plantSize == size
+                            ) {
+                                plantSize = size
+                            }
+                            .accessibilityLabel("Tamaño: \(size.displayName), \(size.subtitle)")
+                        }
+                    }
+                }
+
+                SaviaCard(isCompact: true) {
+                    SaviaToggle(
+                        "Tiene plato de agua",
+                        subtitle: "Te avisaremos para vaciar el sobrante tras regar",
+                        isOn: $hasDrainageSaucer
+                    )
+                }
+            }
+
             if climateOptions.count > 1 {
                 VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
                     Text("Proximidad a climatización")
@@ -521,7 +552,9 @@ struct AddPlantSheet: View {
                 photoData: photoData,
                 lightExposure: lightExposure,
                 lightCalibration: lightCalibration,
-                climateExposure: climateExposure
+                climateExposure: climateExposure,
+                size: plantSize,
+                hasDrainageSaucer: hasDrainageSaucer
             )
             dismiss()
         } catch {

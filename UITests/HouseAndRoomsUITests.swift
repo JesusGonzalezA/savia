@@ -81,11 +81,14 @@ final class HouseAndRoomsUITests: XCTestCase {
         app.switches["Calefacción"].tap()
         XCTAssertTrue(app.buttons["Subir temperatura de calefacción"].waitForExistence(timeout: 3))
         app.buttons["Subir temperatura de calefacción"].tap()
+        let heatPumpSwitch = app.switches.containing(NSPredicate(format: "label CONTAINS 'Bomba de frío/calor'")).firstMatch
+        XCTAssertTrue(heatPumpSwitch.exists)
+        heatPumpSwitch.tap()
         app.buttons["Guardar estancia"].tap()
 
         XCTAssertTrue(app.buttons["Salón, interior, despejada, 0 plantas"].waitForExistence(timeout: 5))
 
-        // @REQ-020 Crear estancia exterior sin preguntas de climatización ni humedad manual
+        // @REQ-020 Crear estancia exterior sin preguntas de climatización ni humedad manual, con toldo retráctil
         app.buttons["Añadir estancia"].tap()
         let outdoorName = app.textFields["Nombre de la estancia"]
         XCTAssertTrue(outdoorName.waitForExistence(timeout: 5))
@@ -94,6 +97,7 @@ final class HouseAndRoomsUITests: XCTestCase {
         app.buttons["Exterior"].tap()
         XCTAssertFalse(app.switches["Calefacción"].exists)
         XCTAssertFalse(app.staticTexts["Humedad percibida (opcional)"].exists)
+        app.switches["Tiene toldo retráctil"].tap()
         app.buttons["Guardar estancia"].tap()
 
         XCTAssertTrue(app.buttons["Terraza, exterior, despejada, 0 plantas"].waitForExistence(timeout: 5))

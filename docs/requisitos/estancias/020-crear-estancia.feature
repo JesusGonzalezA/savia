@@ -12,9 +12,14 @@ Característica: Crear una estancia
   Escenario: Creo una estancia interior midiendo su orientación con la brújula
     Cuando creo la estancia "Salón", interior, con despeje del cielo "Despejada"
     Y pulso "Medir con la brújula" y la app detecta orientación "Sur"
-    Y activo calefacción a 21 °C, aire acondicionado a 24 °C y una ventana que se puede abrir
+    Y activo calefacción a 21 °C, aire acondicionado a 24 °C o bomba de frío/calor y una ventana que se puede abrir
     Entonces veo el "Salón" en la lista de estancias de "Mi piso"
     Y su resumen dice "Interior · Sur · Despejada"
+
+  Escenario: Configuro un toldo retráctil y vinculo la estancia interior que recibe su sombra
+    Cuando activo "Tiene toldo retráctil" en la "Terraza"
+    Y en el "Salón" indico que recibe sombra del toldo de la "Terraza"
+    Entonces al marcar el toldo como bajado se reduce la luz calculada tanto en la "Terraza" como en el "Salón"
 
   Escenario: Creo una estancia exterior sin climatización ni humedad manual
     Cuando creo la estancia "Terraza", exterior, orientada al suroeste, con despeje del cielo "Despejada"

@@ -177,6 +177,18 @@ struct AdaptersTests {
         await #expect(throws: AIProviderError.offline(.gemini)) {
             try await invalid.validate("offline", for: .gemini)
         }
+
+        // Verifica que todas las URLs de Gemini usan el alias gemini-flash-latest.
+        let valURL = LiveAIKeyValidator.makeValidationURL(for: .gemini, apiKey: "k")
+        let guideReq = try GeminiCareGuideProvider.makeRequest(scientificName: "Monstera deliciosa", apiKey: "k")
+        let samplePhoto = try JPEGMetadataStripper().stripMetadata(from: Data([0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x02, 0xFF, 0xD9]))
+        let docReq = try GeminiPlantDoctor.makeRequest(
+            DiagnosisRequest(speciesScientificName: "Monstera deliciosa", symptoms: [.yellowLeaves], photos: [samplePhoto]),
+            apiKey: "k"
+        )
+        #expect(valURL.absoluteString.contains("gemini-flash-latest"))
+        #expect(guideReq.url?.absoluteString.contains("gemini-flash-latest") == true)
+        #expect(docReq.url?.absoluteString.contains("gemini-flash-latest") == true)
     }
 
     @Test("PlantNet mapea 401/404/413/429 a errores específicos (@REQ-043)")

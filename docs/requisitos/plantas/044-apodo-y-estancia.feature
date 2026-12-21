@@ -47,7 +47,12 @@ Característica: Apodo, estancia y posición de una planta
     Cuando ajusto su calibración de luz a "Más oscura" o "Más luminosa"
     Entonces la luz efectiva de esa planta cambia un nivel respecto al cálculo automático
 
-  Escenario: Indico si una planta está junto a calefacción o bajo el aire acondicionado
+  Escenario: Indico si una planta está junto a calefacción, bajo el aire o bajo bomba de frío/calor
     Cuando añado una planta en el "Salón" que tiene calefacción
     Entonces puedo indicar "Alejada" o "Junto a calefacción"
+    Y si el "Salón" tiene bomba de frío/calor puedo indicar "Bajo bomba frío/calor"
     Y si la muevo a la "Terraza" su exposición a climatización vuelve a "Alejada"
+
+  Escenario: Indico el tamaño de la planta o maceta y si tiene plato de agua
+    Cuando añado una planta en el "Salón" puedo elegir tamaño "Pequeña", "Mediana" o "Grande"
+    Y puedo activar "Tiene plato de agua" para que la app me avise de vaciar el sobrante

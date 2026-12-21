@@ -39,6 +39,10 @@ final class RoomRecord {
     var skyObstructionRaw: String?
     var hasAirConditioning: Bool
     var hasHeating: Bool
+    var hasHeatPump: Bool?
+    var hasRetractableAwning: Bool?
+    var isAwningDeployed: Bool?
+    var shadedByRoomID: UUID?
     var heatingTemperatureCelsius: Double?
     var coolingTemperatureCelsius: Double?
     var hasOpenableWindow: Bool
@@ -53,6 +57,10 @@ final class RoomRecord {
         self.skyObstructionRaw = room.skyObstruction.rawValue
         self.hasAirConditioning = room.hasAirConditioning
         self.hasHeating = room.hasHeating
+        self.hasHeatPump = room.hasHeatPump
+        self.hasRetractableAwning = room.hasRetractableAwning
+        self.isAwningDeployed = room.isAwningDeployed
+        self.shadedByRoomID = room.shadedByRoomID
         self.heatingTemperatureCelsius = room.heatingTemperatureCelsius
         self.coolingTemperatureCelsius = room.coolingTemperatureCelsius
         self.hasOpenableWindow = room.hasOpenableWindow
@@ -67,6 +75,10 @@ final class RoomRecord {
         self.skyObstructionRaw = room.skyObstruction.rawValue
         self.hasAirConditioning = room.hasAirConditioning
         self.hasHeating = room.hasHeating
+        self.hasHeatPump = room.hasHeatPump
+        self.hasRetractableAwning = room.hasRetractableAwning
+        self.isAwningDeployed = room.isAwningDeployed
+        self.shadedByRoomID = room.shadedByRoomID
         self.heatingTemperatureCelsius = room.heatingTemperatureCelsius
         self.coolingTemperatureCelsius = room.coolingTemperatureCelsius
         self.hasOpenableWindow = room.hasOpenableWindow
@@ -86,6 +98,10 @@ final class RoomRecord {
             skyObstruction: obstruction,
             hasAirConditioning: hasAirConditioning,
             hasHeating: hasHeating,
+            hasHeatPump: hasHeatPump ?? false,
+            hasRetractableAwning: hasRetractableAwning ?? false,
+            isAwningDeployed: isAwningDeployed ?? false,
+            shadedByRoomID: shadedByRoomID,
             heatingTemperatureCelsius: heatingTemperatureCelsius ?? Room.defaultHeatingTemperatureCelsius,
             coolingTemperatureCelsius: coolingTemperatureCelsius ?? Room.defaultCoolingTemperatureCelsius,
             hasOpenableWindow: hasOpenableWindow,
@@ -108,6 +124,10 @@ final class PlantRecord {
     var lightExposureRaw: String?
     var lightCalibrationRaw: Int?
     var climateExposureRaw: String?
+    var sizeRaw: String?
+    var hasDrainageSaucer: Bool?
+    var lastFertilizedAt: Date?
+    var lastPreventiveTreatmentAt: Date?
 
     init(from plant: Plant) {
         self.id = plant.id
@@ -122,6 +142,10 @@ final class PlantRecord {
         self.lightExposureRaw = plant.lightExposure.rawValue
         self.lightCalibrationRaw = plant.lightCalibration.rawValue
         self.climateExposureRaw = plant.climateExposure.rawValue
+        self.sizeRaw = plant.size.rawValue
+        self.hasDrainageSaucer = plant.hasDrainageSaucer
+        self.lastFertilizedAt = plant.lastFertilizedAt
+        self.lastPreventiveTreatmentAt = plant.lastPreventiveTreatmentAt
     }
 
     func apply(from plant: Plant) {
@@ -136,6 +160,10 @@ final class PlantRecord {
         self.lightExposureRaw = plant.lightExposure.rawValue
         self.lightCalibrationRaw = plant.lightCalibration.rawValue
         self.climateExposureRaw = plant.climateExposure.rawValue
+        self.sizeRaw = plant.size.rawValue
+        self.hasDrainageSaucer = plant.hasDrainageSaucer
+        self.lastFertilizedAt = plant.lastFertilizedAt
+        self.lastPreventiveTreatmentAt = plant.lastPreventiveTreatmentAt
     }
 
     func toDomain() throws -> Plant {
@@ -151,7 +179,11 @@ final class PlantRecord {
             customWateringIntervalDays: customWateringIntervalDays,
             lightExposure: lightExposureRaw.flatMap(PlantLightExposure.init(rawValue:)) ?? .nearWindow,
             lightCalibration: lightCalibrationRaw.flatMap(LightCalibration.init(rawValue:)) ?? .auto,
-            climateExposure: climateExposureRaw.flatMap(ClimateExposure.init(rawValue:)) ?? .away
+            climateExposure: climateExposureRaw.flatMap(ClimateExposure.init(rawValue:)) ?? .away,
+            size: sizeRaw.flatMap(PlantSize.init(rawValue:)) ?? .medium,
+            hasDrainageSaucer: hasDrainageSaucer ?? false,
+            lastFertilizedAt: lastFertilizedAt,
+            lastPreventiveTreatmentAt: lastPreventiveTreatmentAt
         )
     }
 }
@@ -367,6 +399,9 @@ public actor SwiftDataGardenRepository: GardenRepository {
             }
         }
 
+        for other in allRooms where other.shadedByRoomID == id {
+            other.shadedByRoomID = nil
+        }
         if let target = allRooms.first(where: { $0.id == id }) {
             modelContext.delete(target)
         }

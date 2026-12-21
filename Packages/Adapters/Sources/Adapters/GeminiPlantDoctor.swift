@@ -72,7 +72,7 @@ public struct GeminiPlantDoctor: PlantDoctor {
 
     public static func makeRequest(_ request: DiagnosisRequest, apiKey: String) throws -> URLRequest {
         var components = URLComponents(
-            string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+            string: "https://generativelanguage.googleapis.com/v1beta/models/\(GeminiConfig.defaultModel):generateContent"
         )!
         components.queryItems = [URLQueryItem(name: "key", value: apiKey)]
 

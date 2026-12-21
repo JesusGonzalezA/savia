@@ -161,7 +161,11 @@ public struct HouseTabView: View {
                             .accessibilityHidden(true)
                     }
 
-                    FlowChipRow(room: room, baselineLight: store.baselineLight(for: room))
+                    FlowChipRow(
+                        room: room,
+                        baselineLight: store.baselineLight(for: room),
+                        shadingParentName: room.shadedByRoomID.flatMap { store.room(for: $0)?.name }
+                    )
                 }
             }
             .contentShape(Rectangle())
@@ -184,6 +188,7 @@ public struct HouseTabView: View {
 private struct FlowChipRow: View {
     let room: Room
     let baselineLight: LightLevel
+    let shadingParentName: String?
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -194,6 +199,15 @@ private struct FlowChipRow: View {
                 )
                 SaviaChip(room.orientation.displayName, icon: "safari")
                 SaviaChip(baselineLight.displayName, icon: "sun.haze")
+                if room.hasRetractableAwning {
+                    SaviaChip(room.isAwningDeployed ? "Toldo bajado" : "Toldo recogido", icon: "sun.haze.fill")
+                }
+                if let shadingParentName {
+                    SaviaChip("Sombra de \(shadingParentName)", icon: "umbrella")
+                }
+                if room.hasHeatPump {
+                    SaviaChip("Bomba frío/calor", icon: "wind")
+                }
                 if room.hasHeating {
                     SaviaChip("Calefacción \(Int(room.heatingTemperatureCelsius.rounded()))°", icon: "flame")
                 }

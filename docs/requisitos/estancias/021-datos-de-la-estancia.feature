@@ -69,10 +69,14 @@ Característica: Reglas de los datos de una estancia
       | Norte y Sur |
       | Este y Oeste|
 
-  Escenario: Las estancias exteriores no tienen calefacción, aire acondicionado, ventana ni humedad percibida
-    Dado que la estancia "Cocina" es interior y tiene calefacción, ventana y humedad "Seca"
+  Escenario: Las estancias exteriores no tienen calefacción, aire acondicionado, bomba de frío/calor, ventana ni humedad percibida
+    Dado que la estancia "Cocina" es interior y tiene calefacción, bomba de frío/calor, ventana y humedad "Seca"
     Cuando la cambio a exterior
-    Entonces la "Cocina" queda sin calefacción, sin aire acondicionado, sin ventana y sin humedad percibida
+    Entonces la "Cocina" queda sin calefacción, sin aire acondicionado, sin bomba de frío/calor, sin ventana y sin humedad percibida
+
+  Escenario: La bomba de frío/calor cuenta como calefacción en invierno y aire en verano
+    Dado que el "Salón" es interior y tiene bomba de frío/calor
+    Entonces se activa como calefacción si la máxima exterior baja de 16 °C y como aire si supera los 27 °C
 
   Escenario: La temperatura de climatización se mantiene en un rango razonable
     Cuando configuro la calefacción en 30 °C y el aire acondicionado en 12 °C
