@@ -4,10 +4,11 @@ import Testing
 
 @Suite("@REQ-045 Base de datos local de plantas")
 struct LocalPlantCatalogTests {
-    @Test("Contiene al menos 30 especies comunes con fuente localCatalog")
+    @Test("Contiene al menos 100 especies comunes con fuente localCatalog")
     func catalogContainsCommonSpeciesWithLocalSource() {
-        #expect(LocalPlantCatalog.allEntries.count >= 30)
+        #expect(LocalPlantCatalog.allEntries.count >= 100)
         #expect(LocalPlantCatalog.allEntries.allSatisfy { $0.careGuide.source == .localCatalog })
+        #expect(LocalPlantCatalog.entry(for: "Aspidistra elatior")?.species.commonName == "Pilistra")
     }
 
     @Test("Resuelve especies por nombre científico, común, alias y sin tildes ni mayúsculas")
@@ -23,7 +24,7 @@ struct LocalPlantCatalogTests {
         let byNoAccent = LocalPlantCatalog.entry(for: "costilla de adan")
         #expect(byNoAccent?.species.scientificName == "Monstera deliciosa")
 
-        let byGenus = LocalPlantCatalog.entry(for: "Monstera adansonii")
+        let byGenus = LocalPlantCatalog.entry(for: "Monstera obliqua")
         #expect(byGenus?.species.scientificName == "Monstera deliciosa")
 
         #expect(LocalPlantCatalog.careGuide(for: "Especie inventada xyz") == nil)

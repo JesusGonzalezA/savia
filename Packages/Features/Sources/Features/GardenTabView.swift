@@ -6,7 +6,7 @@ public enum GardenSection: String, CaseIterable, Sendable {
     case house = "Casa"
 }
 
-/// Pestaña unificada "Jardín" con cabecera de agua viva y selector entre Plantas y Casa.
+/// Pestaña unificada "Jardín" con cabecera editorial limpia y selector entre Plantas y Casa.
 public struct GardenTabView: View {
     @Bindable private var store: GardenStore
     @State private var selectedSection: GardenSection
@@ -22,7 +22,7 @@ public struct GardenTabView: View {
     public var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                gardenWaterHeader
+                cleanHeader
 
                 HStack(spacing: SaviaSpacing.sm) {
                     SaviaChip(
@@ -69,8 +69,7 @@ public struct GardenTabView: View {
                     }
                 }
                 .padding(.horizontal, SaviaSpacing.lg)
-                .padding(.vertical, SaviaSpacing.sm)
-                .background(SaviaColor.bg)
+                .padding(.bottom, SaviaSpacing.sm)
 
                 Group {
                     switch selectedSection {
@@ -81,8 +80,7 @@ public struct GardenTabView: View {
                     }
                 }
             }
-            .background(SaviaColor.bg)
-            .ignoresSafeArea(edges: .top)
+            .background(SaviaColor.bg.ignoresSafeArea())
             #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif
@@ -97,49 +95,44 @@ public struct GardenTabView: View {
         }
     }
 
-    private var gardenWaterHeader: some View {
-        let houseTitle = store.house?.name.uppercased() ?? "TU RINCÓN BOTÁNICO"
+    private var cleanHeader: some View {
         let plantCount = store.plants.count
         let roomCount = store.rooms.count
         let plantsLabel = plantCount == 1 ? "1 planta" : "\(plantCount) plantas"
         let roomsLabel = roomCount == 1 ? "1 estancia" : "\(roomCount) estancias"
         let avgHydration = store.averageGardenHydrationPercent()
 
-        return SaviaWaterHeader(mood: .gardenStream) {
-            HStack(alignment: .bottom, spacing: SaviaSpacing.md) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("ARROYO DEL JARDÍN · \(houseTitle)")
-                        .font(SaviaTypography.micro)
-                        .tracking(0.8)
-                        .foregroundStyle(SaviaColor.onHeaderMuted)
+        return HStack(alignment: .bottom, spacing: SaviaSpacing.md) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Jardín")
+                    .font(SaviaTypography.display)
+                    .foregroundStyle(SaviaColor.text)
 
-                    Text("Jardín")
-                        .font(SaviaTypography.display)
-                        .foregroundStyle(SaviaColor.onHeader)
+                Text("\(plantsLabel) · \(roomsLabel)")
+                    .font(SaviaTypography.subhead)
+                    .foregroundStyle(SaviaColor.textMuted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Text("\(plantsLabel) · \(roomsLabel)")
-                        .font(SaviaTypography.subhead)
-                        .foregroundStyle(SaviaColor.onHeaderMuted)
+            if !store.plants.isEmpty {
+                HStack(spacing: 5) {
+                    Image(systemName: "drop.fill")
+                        .font(SaviaTypography.caption)
+                        .foregroundStyle(SaviaColor.water)
+                        .accessibilityHidden(true)
+                    Text("\(avgHydration)%")
+                        .font(SaviaTypography.bodyStrong)
+                        .foregroundStyle(SaviaColor.water)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                if !store.plants.isEmpty {
-                    HStack(spacing: 5) {
-                        Image(systemName: "drop.fill")
-                            .font(SaviaTypography.caption)
-                            .foregroundStyle(SaviaColor.water)
-                            .accessibilityHidden(true)
-                        Text("\(avgHydration)%")
-                            .font(SaviaTypography.bodyStrong)
-                            .foregroundStyle(SaviaColor.text)
-                    }
-                    .padding(.horizontal, SaviaSpacing.md)
-                    .padding(.vertical, 8)
-                    .background(SaviaColor.surface, in: Capsule())
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Hidratación media del jardín \(avgHydration) por ciento")
-                }
+                .padding(.horizontal, SaviaSpacing.md)
+                .padding(.vertical, 8)
+                .background(SaviaColor.waterTint, in: Capsule())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Hidratación media del jardín \(avgHydration) por ciento")
             }
         }
+        .padding(.horizontal, SaviaSpacing.lg)
+        .padding(.top, SaviaSpacing.md)
+        .padding(.bottom, SaviaSpacing.sm)
     }
 }

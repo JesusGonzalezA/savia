@@ -6,7 +6,7 @@ import PhotosUI
 #endif
 
 private enum ScannerMode: String, CaseIterable {
-    case pokedex = "Pokédex"
+    case pokedex = "Catálogo"
     case wishlist = "Deseos"
 }
 
@@ -20,8 +20,8 @@ private enum HabitatFilter: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Pestaña "Escáner": Estanque botánico con lente viva, catálogo Pokédex 2 columnas (#001–#036)
-/// donde las especies aún no descubiertas aparecen ensombrecidas y se iluminan al descubrirlas,
+/// Pestaña "Escáner": Pokédex botánica de 100 especies en cuadrícula 2 columnas (#001–#100)
+/// con láminas ensombrecidas hasta descubrirlas, botón flotante ergonómico de escaneo en la zona del pulgar,
 /// compatibilidad con las estancias de tu casa y lista de deseos (@REQ-053).
 public struct ScannerTabView: View {
     @Bindable private var store: GardenStore
@@ -48,30 +48,34 @@ public struct ScannerTabView: View {
 
     public var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                pondHeader
+            ZStack(alignment: .bottomTrailing) {
+                VStack(spacing: 0) {
+                    cleanHeader
 
-                topControlBar
-                    .padding(.horizontal, SaviaSpacing.lg)
-                    .padding(.vertical, SaviaSpacing.sm)
-                    .background(SaviaColor.bg)
+                    modeSelector
+                        .padding(.horizontal, SaviaSpacing.lg)
+                        .padding(.bottom, SaviaSpacing.sm)
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
-                        if mode == .pokedex {
-                            activeScanFeedbackSection
-                            pokedexGridSection
-                        } else {
-                            wishlistSection
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                            if mode == .pokedex {
+                                activeScanFeedbackSection
+                                pokedexGridSection
+                            } else {
+                                wishlistSection
+                            }
                         }
+                        .padding(.horizontal, SaviaSpacing.lg)
+                        .padding(.top, SaviaSpacing.xs)
+                        .padding(.bottom, 92)
                     }
-                    .padding(.horizontal, SaviaSpacing.lg)
-                    .padding(.top, SaviaSpacing.xs)
-                    .padding(.bottom, SaviaSpacing.xl)
                 }
+                .background(SaviaColor.bg.ignoresSafeArea())
+
+                floatingScanButton
+                    .padding(.trailing, SaviaSpacing.lg)
+                    .padding(.bottom, SaviaSpacing.md)
             }
-            .background(SaviaColor.bg)
-            .ignoresSafeArea(edges: .top)
             #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif
@@ -98,69 +102,142 @@ public struct ScannerTabView: View {
         }
     }
 
-    // MARK: - Pond Header + Floating Botanical Lens
+    // MARK: - Clean Editorial Header
 
-    private var pondHeader: some View {
+    private var cleanHeader: some View {
         let totalCount = LocalPlantCatalog.allEntries.count
         let discoveredCount = store.discoveredCatalogCount()
         let ratio = totalCount > 0 ? Double(discoveredCount) / Double(totalCount) : 0
 
-        return SaviaWaterHeader(mood: .herbariumPond) {
-            HStack(alignment: .center, spacing: SaviaSpacing.md) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("ESTANQUE BOTÁNICO · POKÉDEX")
-                        .font(SaviaTypography.micro)
-                        .tracking(0.8)
-                        .foregroundStyle(SaviaColor.onHeaderMuted)
-
+        return VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+            HStack(alignment: .bottom, spacing: SaviaSpacing.md) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Escáner")
                         .font(SaviaTypography.display)
-                        .foregroundStyle(SaviaColor.onHeader)
+                        .foregroundStyle(SaviaColor.text)
 
                     Text("\(discoveredCount) de \(totalCount) especies descubiertas")
                         .font(SaviaTypography.subhead)
-                        .foregroundStyle(SaviaColor.onHeaderMuted)
-
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule()
-                                .fill(Color.white.opacity(0.22))
-                            Capsule()
-                                .fill(SaviaColor.leafHighlight)
-                                .frame(width: max(10, geo.size.width * ratio))
-                        }
-                    }
-                    .frame(width: 164, height: 8)
-                    .padding(.top, 2)
-                    .accessibilityHidden(true)
+                        .foregroundStyle(SaviaColor.textMuted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+                HStack(spacing: 4) {
+                    Image(systemName: "sparkles")
+                        .font(SaviaTypography.caption)
+                        .foregroundStyle(SaviaColor.primary)
+                        .accessibilityHidden(true)
+                    Text("\(discoveredCount)/\(totalCount)")
+                        .font(SaviaTypography.caption)
+                        .foregroundStyle(SaviaColor.primary)
+                }
+                .padding(.horizontal, SaviaSpacing.sm)
+                .padding(.vertical, 6)
+                .background(SaviaColor.primaryTint, in: Capsule())
+            }
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(SaviaColor.surfaceSubtle)
+                    Capsule()
+                        .fill(SaviaColor.primary)
+                        .frame(width: max(8, geo.size.width * ratio))
+                }
+            }
+            .frame(height: 6)
+            .accessibilityHidden(true)
+        }
+        .padding(.horizontal, SaviaSpacing.lg)
+        .padding(.top, SaviaSpacing.md)
+        .padding(.bottom, SaviaSpacing.sm)
+    }
+
+    // MARK: - Pure Mode Selector (Catálogo / Deseos)
+
+    private var modeSelector: some View {
+        HStack(spacing: SaviaSpacing.sm) {
+            SaviaChip(
+                "Catálogo",
+                icon: "square.grid.2x2.fill",
+                isSelected: mode == .pokedex
+            ) {
+                mode = .pokedex
+            }
+            .accessibilityIdentifier("scanner_mode_pokedex")
+            .accessibilityLabel("Modo Pokédex")
+
+            let wishlistTitle = store.wishlist.isEmpty ? "Deseos" : "Deseos · \(store.wishlist.count)"
+            SaviaChip(
+                wishlistTitle,
+                icon: "heart.fill",
+                isSelected: mode == .wishlist
+            ) {
+                mode = .wishlist
+            }
+            .accessibilityIdentifier("scanner_mode_wishlist")
+            .accessibilityLabel("Lista de deseos")
+
+            Spacer()
+        }
+    }
+
+    // MARK: - Floating Thumb-Zone Scan Pill
+
+    @ViewBuilder
+    private var floatingScanButton: some View {
+        HStack(spacing: SaviaSpacing.sm) {
+            if store.isUITestMode {
+                Button {
+                    Task { await identifyWithSamplePhoto() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "viewfinder")
+                            .font(SaviaTypography.bodyStrong)
+                        Text(isIdentifying ? "Escaneando..." : "Escanear foto de muestra")
+                            .font(SaviaTypography.bodyStrong)
+                    }
+                    .foregroundStyle(SaviaColor.onPrimary)
+                    .padding(.horizontal, SaviaSpacing.lg)
+                    .frame(height: 52)
+                    .background(
+                        ZStack {
+                            Capsule()
+                                .fill(SaviaColor.primaryDepth)
+                                .offset(y: 3.5)
+                            Capsule()
+                                .fill(SaviaColor.primary)
+                        }
+                    )
+                    .shadow(color: Color.black.opacity(0.22), radius: 10, x: 0, y: 5)
+                }
+                .buttonStyle(.plain)
+                .disabled(isIdentifying)
+                .accessibilityLabel("Escanear foto de muestra")
+            } else {
                 #if os(iOS)
                 Button {
                     openCamera()
                 } label: {
-                    VStack(spacing: 3) {
+                    HStack(spacing: 8) {
                         Image(systemName: "camera.viewfinder")
-                            .font(.system(size: 24, weight: .bold, design: .rounded))
-                        Text("ESCANEAR")
-                            .font(.system(size: 9, weight: .heavy, design: .rounded))
+                            .font(.system(size: 19, weight: .bold, design: .rounded))
+                        Text("Escanear")
+                            .font(SaviaTypography.bodyStrong)
                     }
                     .foregroundStyle(SaviaColor.onPrimary)
-                    .frame(width: 74, height: 74)
+                    .padding(.horizontal, SaviaSpacing.lg)
+                    .frame(height: 52)
                     .background(
-                        LinearGradient(
-                            colors: [SaviaColor.leafHighlight, SaviaColor.primary],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        in: Circle()
+                        ZStack {
+                            Capsule()
+                                .fill(SaviaColor.primaryDepth)
+                                .offset(y: 3.5)
+                            Capsule()
+                                .fill(SaviaColor.primary)
+                        }
                     )
-                    .overlay {
-                        Circle()
-                            .strokeBorder(SaviaColor.onHeader, lineWidth: 2.5)
-                    }
-                    .shadow(color: Color.black.opacity(0.26), radius: 10, x: 0, y: 4)
+                    .shadow(color: Color.black.opacity(0.22), radius: 10, x: 0, y: 5)
                 }
                 .buttonStyle(.plain)
                 .disabled(isIdentifying)
@@ -170,79 +247,32 @@ public struct ScannerTabView: View {
         }
     }
 
-    // MARK: - Compact Top Controls
-
-    private var topControlBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: SaviaSpacing.xs) {
-                SaviaChip(
-                    "Catálogo",
-                    icon: "square.grid.2x2.fill",
-                    isSelected: mode == .pokedex
-                ) {
-                    mode = .pokedex
-                }
-                .accessibilityIdentifier("scanner_mode_pokedex")
-                .accessibilityLabel("Modo Pokédex")
-
-                let wishlistTitle = store.wishlist.isEmpty ? "Deseos" : "Deseos · \(store.wishlist.count)"
-                SaviaChip(
-                    wishlistTitle,
-                    icon: "heart.fill",
-                    isSelected: mode == .wishlist
-                ) {
-                    mode = .wishlist
-                }
-                .accessibilityIdentifier("scanner_mode_wishlist")
-                .accessibilityLabel("Lista de deseos")
-
-                #if os(iOS)
-                PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "photo.on.rectangle")
-                            .font(SaviaTypography.caption)
-                            .accessibilityHidden(true)
-                        Text("Galería")
-                            .font(SaviaTypography.caption)
-                    }
-                    .foregroundStyle(SaviaColor.text)
-                    .padding(.horizontal, SaviaSpacing.md)
-                    .frame(minHeight: SaviaTouchTarget.minSize)
-                    .background(SaviaColor.surface, in: Capsule())
-                    .overlay {
-                        Capsule()
-                            .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
-                    }
-                }
-                .disabled(isIdentifying)
-                #endif
-
-                if store.isUITestMode {
-                    SaviaChip(
-                        isIdentifying ? "Escaneando..." : "Escanear foto de muestra",
-                        icon: "viewfinder",
-                        isSelected: false
-                    ) {
-                        Task { await identifyWithSamplePhoto() }
-                    }
-                    .accessibilityLabel("Escanear foto de muestra")
-                }
-            }
-        }
-    }
-
-    // MARK: - Active Scan Results (only shown when scanning or after a scan)
+    // MARK: - Active Scan Results
 
     @ViewBuilder
     private var activeScanFeedbackSection: some View {
         #if os(iOS)
         if let cameraNotice {
-            SaviaBanner(
-                variant: .warning,
-                title: "Cámara no disponible",
-                message: cameraNotice,
-                icon: "camera.badge.ellipsis"
-            )
+            VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                SaviaBanner(
+                    variant: .warning,
+                    title: "Cámara no disponible",
+                    message: cameraNotice,
+                    icon: "camera.badge.ellipsis"
+                )
+                PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
+                    HStack(spacing: SaviaSpacing.sm) {
+                        Image(systemName: "photo.on.rectangle")
+                            .accessibilityHidden(true)
+                        Text("Elegir foto de galería")
+                            .font(SaviaTypography.bodyStrong)
+                    }
+                    .foregroundStyle(SaviaColor.primary)
+                    .padding(.horizontal, SaviaSpacing.md)
+                    .frame(minHeight: SaviaTouchTarget.minSize)
+                    .background(SaviaColor.primaryTint, in: Capsule())
+                }
+            }
         }
         #endif
 
@@ -258,7 +288,7 @@ public struct ScannerTabView: View {
             SaviaCard {
                 VStack(alignment: .leading, spacing: SaviaSpacing.md) {
                     HStack {
-                        Text(isIdentifying ? "Leyendo hoja en el estanque..." : "¡Especie detectada!")
+                        Text(isIdentifying ? "Analizando la planta..." : "¡Especie detectada!")
                             .font(SaviaTypography.headline)
                             .foregroundStyle(SaviaColor.text)
                         Spacer()
@@ -321,9 +351,11 @@ public struct ScannerTabView: View {
                                             .accessibilityHidden(true)
                                     }
                                 }
+                                .contentShape(Rectangle())
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("\(candidate.species.scientificName), \(commonLabel), \(habitat.displayName), \(candidate.confidencePercent) por ciento de confianza")
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("\(candidate.species.scientificName), \(commonLabel), \(habitat.displayName), \(candidate.confidencePercent) por ciento de confianza")
                         }
                     }
                 }
@@ -489,7 +521,7 @@ public struct ScannerTabView: View {
                 .foregroundStyle(SaviaColor.textMuted)
                 .accessibilityHidden(true)
 
-            TextField("Buscar en el catálogo...", text: $searchQuery)
+            TextField("Buscar entre \(LocalPlantCatalog.allEntries.count) especies...", text: $searchQuery)
                 .font(SaviaTypography.body)
                 .autocorrectionDisabled()
                 .accessibilityLabel("Buscar especie en la Pokédex")
@@ -744,7 +776,6 @@ public struct SpeciesPokedexDetailView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
-                // Carta coleccionable del Herbario
                 SaviaCard {
                     VStack(alignment: .leading, spacing: SaviaSpacing.md) {
                         HStack(alignment: .center, spacing: SaviaSpacing.md) {
@@ -785,7 +816,6 @@ public struct SpeciesPokedexDetailView: View {
 
                         Divider()
 
-                        // Medidores visuales tipo carta de juego (Hábitat, Agua, Sol)
                         HStack(spacing: SaviaSpacing.sm) {
                             visualMeterTile(title: "Hábitat") {
                                 HStack(spacing: 4) {
@@ -826,7 +856,6 @@ public struct SpeciesPokedexDetailView: View {
                     }
                 }
 
-                // Compatibilidad con las estancias de tu casa
                 VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
                     Text("¿Dónde ponerla en tu casa?")
                         .font(SaviaTypography.headline)
@@ -870,7 +899,6 @@ public struct SpeciesPokedexDetailView: View {
                     }
                 }
 
-                // Cuidados
                 VStack(alignment: .leading, spacing: SaviaSpacing.md) {
                     Text("Cuidados")
                         .font(SaviaTypography.headline)
@@ -914,7 +942,6 @@ public struct SpeciesPokedexDetailView: View {
                     }
                 }
 
-                // Acciones naturales
                 VStack(spacing: SaviaSpacing.sm) {
                     SaviaButton(
                         isWished ? "Quitar de deseos" : "Guardar en deseos",

@@ -19,24 +19,17 @@ public struct SettingsTabView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
-                    SaviaWaterHeader(mood: .bambooSanctuary) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("FUENTE DE BAMBÚ · PRIVACIDAD")
-                                .font(SaviaTypography.micro)
-                                .tracking(0.8)
-                                .foregroundStyle(SaviaColor.onHeaderMuted)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Ajustes")
+                            .font(SaviaTypography.display)
+                            .foregroundStyle(SaviaColor.text)
 
-                            Text("Ajustes")
-                                .font(SaviaTypography.display)
-                                .foregroundStyle(SaviaColor.onHeader)
-
-                            Text("Tus datos viven en este iPhone · Ubicación ~1 km")
-                                .font(SaviaTypography.subhead)
-                                .foregroundStyle(SaviaColor.onHeaderMuted)
-                        }
+                        Text("Datos locales en este iPhone · Ubicación ~1 km")
+                            .font(SaviaTypography.subhead)
+                            .foregroundStyle(SaviaColor.textMuted)
                     }
+                    .padding(.top, SaviaSpacing.sm)
 
-                    VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
                     VStack(alignment: .leading, spacing: SaviaSpacing.md) {
                         Text("Claves de IA")
                             .font(SaviaTypography.headline)
@@ -187,13 +180,11 @@ public struct SettingsTabView: View {
                             .foregroundStyle(SaviaColor.textMuted)
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
-                    }
-                    .padding(.horizontal, SaviaSpacing.lg)
-                    .padding(.bottom, SaviaSpacing.xl)
                 }
+                .padding(.horizontal, SaviaSpacing.lg)
+                .padding(.bottom, SaviaSpacing.xl)
             }
-            .background(SaviaColor.bg)
-            .ignoresSafeArea(edges: .top)
+            .background(SaviaColor.bg.ignoresSafeArea())
             #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif
