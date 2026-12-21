@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Botón táctil 100 % sólido decorado en su esquina exterior con la hoja de Monstera ilustrada.
-/// Mantiene área táctil ≥ 44×44 pt, alto contraste y nunca tapa el texto con la hoja.
+/// Botón táctil con silueta asimétrica de hoja botánica, brillo de nervio central
+/// y relieve 3D sólido que se hunde al pulsar. Área táctil ≥ 44×44 pt y alto contraste AA.
 public struct SaviaLeafActionButton: View {
     private let title: String
     private let icon: String?
@@ -25,6 +25,16 @@ public struct SaviaLeafActionButton: View {
         self.action = action
     }
 
+    private var leafShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: 6,
+            bottomLeadingRadius: 22,
+            bottomTrailingRadius: 6,
+            topTrailingRadius: 22,
+            style: .continuous
+        )
+    }
+
     public var body: some View {
         Button(action: action) {
             HStack(spacing: SaviaSpacing.xs + 2) {
@@ -38,51 +48,57 @@ public struct SaviaLeafActionButton: View {
                     .lineLimit(1)
             }
             .foregroundStyle(isSecondary ? SaviaColor.text : SaviaColor.onPrimary)
-            .padding(.horizontal, SaviaSpacing.md + 2)
+            .padding(.horizontal, SaviaSpacing.md + 4)
             .padding(.vertical, SaviaSpacing.sm)
             .frame(minWidth: SaviaTouchTarget.minSize, minHeight: SaviaTouchTarget.minSize)
-            .background(
-                LinearGradient(
-                    colors: isSecondary
-                        ? [SaviaColor.surface, SaviaColor.surfaceSubtle]
-                        : [SaviaColor.leafHighlight, SaviaColor.primary],
-                    startPoint: .top,
-                    endPoint: .bottom
-                ),
-                in: Capsule()
-            )
+            .background {
+                ZStack {
+                    LinearGradient(
+                        colors: isSecondary
+                            ? [SaviaColor.surface, SaviaColor.surfaceSubtle]
+                            : [SaviaColor.leafHighlight, SaviaColor.primary],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+
+                    if showLeafAccent && !isSecondary {
+                        // Nervio central sutil que sugiere la hoja sin restar legibilidad al texto
+                        LinearGradient(
+                            colors: [
+                                Color.clear,
+                                Color.white.opacity(0.20),
+                                Color.clear,
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        .frame(height: 2)
+                        .rotationEffect(.degrees(-8))
+                        .allowsHitTesting(false)
+                    }
+                }
+                .clipShape(leafShape)
+            }
             .overlay {
-                Capsule()
+                leafShape
                     .strokeBorder(
                         isSecondary ? SaviaColor.borderStrong : SaviaColor.primaryDepth,
                         lineWidth: SaviaBorder.standard
                     )
             }
-            .overlay(alignment: .topTrailing) {
-                if showLeafAccent {
-                    Image("monstera_leaf", bundle: .module)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 26, height: 18)
-                        .rotationEffect(.degrees(-24))
-                        .offset(x: 9, y: -7)
-                        .shadow(color: .black.opacity(0.24), radius: 2, x: 0, y: 1)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
-            .contentShape(Capsule())
+            .contentShape(leafShape)
         }
         .buttonStyle(SaviaLeafPressStyle(
+            shape: leafShape,
             depthColor: isSecondary ? SaviaColor.borderStrong : SaviaColor.primaryDepth,
             reduceMotion: reduceMotion
         ))
         .padding(.bottom, 3)
-        .padding(.trailing, showLeafAccent ? 6 : 0)
     }
 }
 
 private struct SaviaLeafPressStyle: ButtonStyle {
+    let shape: UnevenRoundedRectangle
     let depthColor: Color
     let reduceMotion: Bool
 
@@ -90,7 +106,7 @@ private struct SaviaLeafPressStyle: ButtonStyle {
         let pressed = configuration.isPressed && !reduceMotion
         return configuration.label
             .background {
-                Capsule()
+                shape
                     .fill(depthColor)
                     .offset(y: pressed ? 0 : 3)
             }

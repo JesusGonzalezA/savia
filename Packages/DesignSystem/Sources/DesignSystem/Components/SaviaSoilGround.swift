@@ -4,6 +4,7 @@ import SwiftUI
 /// Al registrar un riego, un pulso luminoso azul-agua sube suavemente por las raíces hacia Monsti.
 public struct SaviaSoilGround<Content: View>: View {
     private let waterPulseTrigger: Int
+    private let seasonTheme: SaviaSeasonTheme
     private let content: Content
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -11,9 +12,11 @@ public struct SaviaSoilGround<Content: View>: View {
 
     public init(
         waterPulseTrigger: Int = 0,
+        seasonTheme: SaviaSeasonTheme = .spring,
         @ViewBuilder content: () -> Content
     ) {
         self.waterPulseTrigger = waterPulseTrigger
+        self.seasonTheme = seasonTheme
         self.content = content()
     }
 
@@ -34,6 +37,21 @@ public struct SaviaSoilGround<Content: View>: View {
                             .scaledToFill()
                             .frame(width: geo.size.width, height: max(geo.size.height, 640), alignment: .top)
                             .clipped()
+
+                        // Glaseado estacional suave sobre la franja superior de musgo para fundirse con el cielo
+                        if let mossTint = seasonalMossTint {
+                            LinearGradient(
+                                colors: [
+                                    mossTint.opacity(0.46),
+                                    mossTint.opacity(0.18),
+                                    Color.clear,
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: 150)
+                            .allowsHitTesting(false)
+                        }
 
                         // Velo muy suave para garantizar contraste AAA bajo las secciones
                         LinearGradient(
@@ -71,6 +89,17 @@ public struct SaviaSoilGround<Content: View>: View {
                     }
                 }
             }
+    }
+
+    private var seasonalMossTint: Color? {
+        switch seasonTheme {
+        case .winter:
+            Color(red: 0.78, green: 0.87, blue: 0.93)
+        case .autumn:
+            Color(red: 0.74, green: 0.44, blue: 0.22)
+        case .spring, .summer:
+            nil
+        }
     }
 
     private func rootWaterPulse(size: CGSize, progress: Double) -> some View {

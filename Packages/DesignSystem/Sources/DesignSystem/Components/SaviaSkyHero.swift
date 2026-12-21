@@ -142,6 +142,18 @@ public struct SaviaSkyHero: View {
                 }
                 .frame(width: geo.size.width, height: heroHeight)
                 .clipped()
+                // Transición orgánica suave en los últimos ~44 pt inferiores hacia la tierra/musgo
+                .mask {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0.0),
+                            .init(color: .black, location: 0.84),
+                            .init(color: .clear, location: 1.0),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
             }
             .frame(height: heroHeight)
 
@@ -208,7 +220,7 @@ public struct SaviaSkyHero: View {
             .padding(.top, 56)
             .frame(height: heroHeight)
 
-            // 3. Monsti viva sobre la terraza inferior derecha
+            // 3. Monsti viva sobre la terraza inferior derecha (sin recortar ni difuminar)
             VStack {
                 Spacer()
                 HStack {
@@ -218,15 +230,15 @@ public struct SaviaSkyHero: View {
                         size: 112,
                         celebrationTrigger: celebrationTrigger
                     )
-                    .offset(x: -10 + CGFloat(parallax.offsetX * 14), y: -2)
+                    .offset(x: -10 + CGFloat(parallax.offsetX * 14), y: 2)
                 }
             }
             .frame(height: heroHeight)
+            .zIndex(2)
             .allowsHitTesting(false)
         }
         .frame(maxWidth: .infinity)
         .frame(height: heroHeight)
-        .clipped()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)
         .onAppear {

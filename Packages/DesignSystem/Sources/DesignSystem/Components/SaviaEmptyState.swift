@@ -6,6 +6,7 @@ public struct SaviaEmptyState: View {
     private let title: String
     private let message: String
     private let mood: SaviaSproutMascot.Mood
+    private let useLeafIllustration: Bool
     private let actionTitle: String?
     private let action: (() -> Void)?
 
@@ -14,6 +15,7 @@ public struct SaviaEmptyState: View {
         title: String,
         message: String,
         mood: SaviaSproutMascot.Mood = .curious,
+        useLeafIllustration: Bool = false,
         actionTitle: String? = nil,
         action: (() -> Void)? = nil
     ) {
@@ -21,14 +23,24 @@ public struct SaviaEmptyState: View {
         self.title = title
         self.message = message
         self.mood = mood
+        self.useLeafIllustration = useLeafIllustration
         self.actionTitle = actionTitle
         self.action = action
     }
 
     public var body: some View {
         VStack(spacing: SaviaSpacing.sm) {
-            SaviaSproutMascot(mood: mood, size: 76)
-                .padding(.bottom, SaviaSpacing.xs)
+            if useLeafIllustration {
+                Image("monstera_leaf", bundle: .module)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 88, height: 54)
+                    .padding(.bottom, SaviaSpacing.xs)
+                    .accessibilityHidden(true)
+            } else {
+                SaviaSproutMascot(mood: mood, size: 76)
+                    .padding(.bottom, SaviaSpacing.xs)
+            }
 
             Text(title)
                 .font(SaviaTypography.headline)

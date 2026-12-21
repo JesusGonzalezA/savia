@@ -26,9 +26,14 @@ public struct TodayTabView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let house = store.house {
+                        let seasonTheme = mapSeason(store.currentAtmosphere().season)
                         weatherCard(house: house)
+                            .zIndex(1)
 
-                        SaviaSoilGround(waterPulseTrigger: waterCelebrationTrigger) {
+                        SaviaSoilGround(
+                            waterPulseTrigger: waterCelebrationTrigger,
+                            seasonTheme: seasonTheme
+                        ) {
                             VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
                                 modeSelector
                                 if displayMode == .today {
@@ -41,10 +46,11 @@ public struct TodayTabView: View {
                                 }
                             }
                             .padding(.horizontal, SaviaSpacing.lg)
-                            .padding(.top, SaviaSpacing.xl)
+                            .padding(.top, 48)
                             .padding(.bottom, SaviaSpacing.xxl)
                             .frame(maxWidth: .infinity, minHeight: 540, alignment: .topLeading)
                         }
+                        .padding(.top, -36)
                     } else {
                         welcomeOnboarding
                     }
@@ -101,8 +107,9 @@ public struct TodayTabView: View {
                 rainMillimeters: 0,
                 mascotMood: .happy
             )
+            .zIndex(1)
 
-            SaviaSoilGround {
+            SaviaSoilGround(seasonTheme: seasonTheme) {
                 VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
                     VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
                         Text("Tu jardín empieza aquí")
@@ -137,10 +144,11 @@ public struct TodayTabView: View {
                     Spacer(minLength: SaviaSpacing.xxxl)
                 }
                 .padding(.horizontal, SaviaSpacing.lg)
-                .padding(.top, SaviaSpacing.xl)
+                .padding(.top, 48)
                 .padding(.bottom, SaviaSpacing.xxl)
                 .frame(maxWidth: .infinity, minHeight: 540, alignment: .topLeading)
             }
+            .padding(.top, -36)
         }
     }
 
@@ -253,14 +261,16 @@ public struct TodayTabView: View {
                 icon: "leaf",
                 title: "Aún no tienes plantas",
                 message: "Añade tu primera planta en la pestaña Plantas para ver cuándo y cuánto regarla.",
-                mood: .happy
+                mood: .happy,
+                useLeafIllustration: true
             )
         } else if plan.dueToday.isEmpty && plan.postponedByRain.isEmpty {
             SaviaEmptyState(
                 icon: "checkmark.circle",
                 title: "Hoy no toca regar ninguna planta",
                 message: upcomingMessage(for: plan.nextUpcomingDate),
-                mood: .celebrating
+                mood: .celebrating,
+                useLeafIllustration: true
             )
         } else {
             if !plan.dueToday.isEmpty {
