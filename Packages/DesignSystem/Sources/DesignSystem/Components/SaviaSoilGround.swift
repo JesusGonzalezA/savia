@@ -30,39 +30,69 @@ public struct SaviaSoilGround<Content: View>: View {
             .background {
                 GeometryReader { geo in
                     ZStack(alignment: .top) {
-                        SaviaColor.soilBase
+                        SaviaColor.soilRawBase
+
+                        let soilOffsetY: CGFloat = seasonTheme == .winter ? -115 : 0
+                        let imageHeight = geo.size.width * (1920.0 / 1080.0)
 
                         Image("soil_cross_section", bundle: .module)
                             .resizable()
-                            .scaledToFill()
-                            .frame(width: geo.size.width, height: max(geo.size.height, 640), alignment: .top)
-                            .clipped()
+                            .scaledToFit()
+                            .frame(width: geo.size.width, height: imageHeight, alignment: .top)
+                            .mask {
+                                VStack(spacing: 0) {
+                                    Color.black
+                                    LinearGradient(
+                                        colors: [.black, .clear],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                    .frame(height: 140)
+                                }
+                            }
+                            .offset(y: soilOffsetY)
 
-                        // Glaseado estacional suave sobre la franja superior de musgo para fundirse con el cielo
-                        if let mossTint = seasonalMossTint {
+                        // Transición estacional superior sobre la tierra (escarcha invernal / ocre otoñal)
+                        if seasonTheme == .winter {
                             LinearGradient(
-                                colors: [
-                                    mossTint.opacity(0.46),
-                                    mossTint.opacity(0.18),
-                                    Color.clear,
+                                stops: [
+                                    .init(color: Color(red: 0.84, green: 0.89, blue: 0.92).opacity(0.42), location: 0.0),
+                                    .init(color: Color(red: 0.16, green: 0.12, blue: 0.09).opacity(0.65), location: 0.35),
+                                    .init(color: Color.clear, location: 1.0),
                                 ],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
                             .frame(height: 150)
                             .allowsHitTesting(false)
+                        } else if seasonTheme == .autumn {
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.74, green: 0.44, blue: 0.22).opacity(0.44),
+                                    Color(red: 0.74, green: 0.44, blue: 0.22).opacity(0.16),
+                                    Color.clear,
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: 130)
+                            .allowsHitTesting(false)
                         }
 
-                        // Velo muy suave para garantizar contraste AAA bajo las secciones
-                        LinearGradient(
-                            colors: [
-                                Color.black.opacity(0.08),
-                                Color.black.opacity(0.22),
-                                Color.black.opacity(0.32),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
+                        // Velo suave de rampa fija + cola uniforme (#57412C con 0.32 negro = #3B2C1E exacto)
+                        VStack(spacing: 0) {
+                            LinearGradient(
+                                colors: [
+                                    Color.black.opacity(0.08),
+                                    Color.black.opacity(0.22),
+                                    Color.black.opacity(0.32),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: 520)
+                            Color.black.opacity(0.32)
+                        }
 
                         // Pulso luminoso de agua subiendo por las raíces laterales al regar
                         if let start = pulseStart, !reduceMotion, !ProcessInfo.processInfo.arguments.contains("UITEST_MODE") {
@@ -76,6 +106,18 @@ public struct SaviaSoilGround<Content: View>: View {
                     }
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
+                    // Máscara superior progresiva para evitar línea recta al solaparse bajo SaviaSkyHero
+                    .mask {
+                        VStack(spacing: 0) {
+                            LinearGradient(
+                                colors: [.clear, .black],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: 52)
+                            Color.black
+                        }
+                    }
                 }
                 .allowsHitTesting(false)
             }
@@ -89,17 +131,6 @@ public struct SaviaSoilGround<Content: View>: View {
                     }
                 }
             }
-    }
-
-    private var seasonalMossTint: Color? {
-        switch seasonTheme {
-        case .winter:
-            Color(red: 0.78, green: 0.87, blue: 0.93)
-        case .autumn:
-            Color(red: 0.74, green: 0.44, blue: 0.22)
-        case .spring, .summer:
-            nil
-        }
     }
 
     private func rootWaterPulse(size: CGSize, progress: Double) -> some View {

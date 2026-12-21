@@ -146,7 +146,7 @@ public enum EnvironmentAdvisor {
             // 2. Proximidad directa a calefacción, aire acondicionado o bomba frío/calor activos.
             switch activeClimate {
             case .heating:
-                if plant.climateExposure == .nearHeating || plant.climateExposure == .underHeatPump {
+                if plant.climateExposure.isExposedToHeating {
                     advice.append(EnvironmentAdvice(
                         kind: .nearActiveHeating,
                         roomID: room.id,
@@ -155,7 +155,7 @@ public enum EnvironmentAdvisor {
                     ))
                 }
             case .cooling:
-                if plant.climateExposure == .underAC || plant.climateExposure == .underHeatPump {
+                if plant.climateExposure.isExposedToCooling {
                     advice.append(EnvironmentAdvice(
                         kind: .underActiveAC,
                         roomID: room.id,

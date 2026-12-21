@@ -41,7 +41,8 @@ public enum SaviaColor: Sendable {
     public static let border = adaptive(light: 0xDFD4BE, dark: 0x2F4035)
     public static let borderStrong = adaptive(light: 0xC4B497, dark: 0x465E4F)
 
-    public static let soilBase = adaptive(light: 0x2A1D14, dark: 0x17100B)
+    public static let soilBase = adaptive(light: 0x3B2C1E, dark: 0x3B2C1E)
+    public static let soilRawBase = adaptive(light: 0x57412C, dark: 0x57412C)
     public static let onSoil = adaptive(light: 0xFAF3E6, dark: 0xFAF3E6)
     public static let onSoilMuted = adaptive(light: 0xD9C8B2, dark: 0xD9C8B2)
 

@@ -29,7 +29,9 @@ public struct PlantsTabView: View {
                         contentSection
                     }
                 }
-                .padding(SaviaSpacing.lg)
+                .padding(.horizontal, SaviaSpacing.lg)
+                .padding(.top, SaviaSpacing.lg)
+                .padding(.bottom, SaviaSpacing.xl)
             }
             .background(SaviaColor.bg)
             .navigationTitle("Plantas")

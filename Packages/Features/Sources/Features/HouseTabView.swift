@@ -33,7 +33,9 @@ public struct HouseTabView: View {
                         }
                     }
                 }
-                .padding(SaviaSpacing.lg)
+                .padding(.horizontal, SaviaSpacing.lg)
+                .padding(.top, SaviaSpacing.lg)
+                .padding(.bottom, SaviaSpacing.xl)
             }
             .background(SaviaColor.bg)
             .navigationTitle("Casa")
@@ -190,37 +192,64 @@ private struct FlowChipRow: View {
     let baselineLight: LightLevel
     let shadingParentName: String?
 
+    private var attributes: [(icon: String, text: String)] {
+        var result: [(String, String)] = [
+            (room.placement == .outdoor ? "sun.max" : "house", room.placement.displayName),
+            ("safari", room.orientation.displayName),
+            ("sun.haze", baselineLight.displayName),
+        ]
+        if room.hasRetractableAwning {
+            result.append(("sun.haze.fill", room.isAwningDeployed ? "Toldo bajado" : "Toldo recogido"))
+        }
+        if let shadingParentName {
+            result.append(("umbrella", "Sombra de \(shadingParentName)"))
+        }
+        if room.hasHeatPump {
+            result.append(("wind", "Bomba frío/calor"))
+        }
+        if room.hasHeating {
+            result.append(("flame", "Calefacción \(Int(room.heatingTemperatureCelsius.rounded()))°"))
+        }
+        if room.hasAirConditioning {
+            result.append(("snowflake", "Aire \(Int(room.coolingTemperatureCelsius.rounded()))°"))
+        }
+        if room.hasOpenableWindow {
+            result.append(("window.vertical.open", "Ventana"))
+        }
+        if room.placement == .indoor && room.perceivedHumidity != .unspecified {
+            result.append(("humidity", room.perceivedHumidity.displayName))
+        }
+        return result
+    }
+
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: SaviaSpacing.xs) {
-                SaviaChip(
-                    room.placement.displayName,
-                    icon: room.placement == .outdoor ? "sun.max" : "house"
-                )
-                SaviaChip(room.orientation.displayName, icon: "safari")
-                SaviaChip(baselineLight.displayName, icon: "sun.haze")
-                if room.hasRetractableAwning {
-                    SaviaChip(room.isAwningDeployed ? "Toldo bajado" : "Toldo recogido", icon: "sun.haze.fill")
-                }
-                if let shadingParentName {
-                    SaviaChip("Sombra de \(shadingParentName)", icon: "umbrella")
-                }
-                if room.hasHeatPump {
-                    SaviaChip("Bomba frío/calor", icon: "wind")
-                }
-                if room.hasHeating {
-                    SaviaChip("Calefacción \(Int(room.heatingTemperatureCelsius.rounded()))°", icon: "flame")
-                }
-                if room.hasAirConditioning {
-                    SaviaChip("Aire \(Int(room.coolingTemperatureCelsius.rounded()))°", icon: "snowflake")
-                }
-                if room.hasOpenableWindow {
-                    SaviaChip("Ventana", icon: "window.vertical.open")
-                }
-                if room.placement == .indoor && room.perceivedHumidity != .unspecified {
-                    SaviaChip(room.perceivedHumidity.displayName, icon: "humidity")
+            HStack(spacing: SaviaSpacing.sm) {
+                ForEach(Array(attributes.enumerated()), id: \.offset) { index, item in
+                    if index > 0 {
+                        Rectangle()
+                            .fill(SaviaColor.border)
+                            .frame(width: 1, height: 14)
+                            .accessibilityHidden(true)
+                    }
+                    HStack(spacing: SaviaSpacing.xs) {
+                        Image(systemName: item.icon)
+                            .font(SaviaTypography.caption)
+                            .foregroundStyle(SaviaColor.primary)
+                            .accessibilityHidden(true)
+                        Text(item.text)
+                            .font(SaviaTypography.caption)
+                            .foregroundStyle(SaviaColor.text)
+                            .fixedSize()
+                    }
                 }
             }
+            .padding(.horizontal, SaviaSpacing.md)
+            .padding(.vertical, SaviaSpacing.sm)
         }
+        .background(
+            SaviaColor.surfaceSubtle,
+            in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+        )
     }
 }

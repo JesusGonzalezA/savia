@@ -286,10 +286,7 @@ public actor InMemoryGardenRepository: GardenRepository {
         if (destination.placement == .outdoor) != plant.lightExposure.isOutdoor {
             plant.lightExposure = PlantLightExposure.defaultValue(for: destination.placement)
         }
-        let validClimate = ClimateExposure.availableOptions(for: destination)
-        if !validClimate.contains(plant.climateExposure) {
-            plant.climateExposure = .away
-        }
+        plant.climateExposure = plant.climateExposure.clamped(for: destination)
     }
 
     private static func normalizedKey(_ text: String) -> String {

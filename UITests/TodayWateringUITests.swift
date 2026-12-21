@@ -17,7 +17,7 @@ final class TodayWateringUITests: XCTestCase {
         createHouseAndRoom(roomName: "Salón", outdoor: false)
         addManualPlant(suggestion: "Monstera deliciosa (Costilla de Adán)", nickname: "Monsti", roomName: "Salón")
 
-        app.tabBars.buttons["Hoy"].tap()
+        app.buttons["savia_tab_hoy"].tap()
         let wateringHeader = app.staticTexts["Regar hoy · 1"]
         XCTAssertTrue(wateringHeader.waitForExistence(timeout: 5))
         // Verifica que el contenido de Hoy encaja en el ancho de pantalla sin desbordar.
@@ -59,14 +59,14 @@ final class TodayWateringUITests: XCTestCase {
         // Verificar que se puede añadir otra planta y usar "Marcar todos"
         addManualPlant(suggestion: "Monstera deliciosa (Costilla de Adán)", nickname: "Moni 2", roomName: "Salón")
         addManualPlant(suggestion: "Monstera deliciosa (Costilla de Adán)", nickname: "Moni 3", roomName: "Salón")
-        app.tabBars.buttons["Hoy"].tap()
+        app.buttons["savia_tab_hoy"].tap()
         let markAll = app.buttons["Marcar todos los riegos de hoy como hechos"]
         XCTAssertTrue(markAll.waitForExistence(timeout: 5))
         markAll.tap()
         XCTAssertTrue(app.staticTexts["Hoy no toca regar ninguna planta"].waitForExistence(timeout: 5))
 
         // Verifica en la ficha de Moni 2 que quedó registrada como "Regada hoy".
-        app.tabBars.buttons["Plantas"].tap()
+        app.buttons["savia_tab_plantas"].tap()
         let moni2Row = app.buttons["Moni 2, Monstera deliciosa, en Salón"]
         XCTAssertTrue(moni2Row.waitForExistence(timeout: 5))
         moni2Row.tap()
@@ -85,7 +85,7 @@ final class TodayWateringUITests: XCTestCase {
         addManualPlant(suggestion: "Salvia rosmarinus (Romero)", nickname: "", roomName: "Terraza", exposureAccessibilityLabel: "Posición: Al descubierto")
         addManualPlant(suggestion: "Salvia rosmarinus (Romero)", nickname: "Romero techo", roomName: "Terraza", exposureAccessibilityLabel: "Posición: Bajo techo o pérgola")
 
-        app.tabBars.buttons["Hoy"].tap()
+        app.buttons["savia_tab_hoy"].tap()
         XCTAssertTrue(app.staticTexts["Regar hoy · 2"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Puedes saltártelo"].exists)
         XCTAssertTrue(app.buttons["Marcar Monsti como regada"].exists)
@@ -104,10 +104,13 @@ final class TodayWateringUITests: XCTestCase {
         app.launchArguments = ["UITEST_MODE"]
         app.launch()
 
-        app.tabBars.buttons["Ajustes"].tap()
+        app.buttons["savia_tab_ajustes"].tap()
         let reminderSwitch = app.switches.containing(NSPredicate(format: "label CONTAINS 'Aviso diario de riego'")).firstMatch
         XCTAssertTrue(reminderSwitch.waitForExistence(timeout: 5))
         reminderSwitch.tap()
+
+        let timePicker = app.datePickers["Hora del aviso"]
+        XCTAssertTrue(timePicker.waitForExistence(timeout: 5))
 
         let nineAM = app.buttons["09:00"]
         XCTAssertTrue(nineAM.waitForExistence(timeout: 5))
@@ -119,7 +122,7 @@ final class TodayWateringUITests: XCTestCase {
 
     @MainActor
     private func createHouseAndRoom(roomName: String, outdoor: Bool) {
-        app.tabBars.buttons["Casa"].tap()
+        app.buttons["savia_tab_casa"].tap()
         XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
         app.buttons["Crear mi casa"].tap()
 
@@ -155,7 +158,7 @@ final class TodayWateringUITests: XCTestCase {
 
     @MainActor
     private func addManualPlant(suggestion: String, nickname: String, roomName: String, exposureAccessibilityLabel: String? = nil) {
-        app.tabBars.buttons["Plantas"].tap()
+        app.buttons["savia_tab_plantas"].tap()
         XCTAssertTrue(app.buttons["Añadir planta"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Añadir planta"].firstMatch.tap()
 

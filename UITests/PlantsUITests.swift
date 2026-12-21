@@ -16,7 +16,7 @@ final class PlantsUITests: XCTestCase {
         setupHouseAndTwoRooms()
 
         // @REQ-040 @REQ-041 Identificar planta con foto de muestra y verificar VoiceOver confianza
-        app.tabBars.buttons["Plantas"].tap()
+        app.buttons["savia_tab_plantas"].tap()
         XCTAssertTrue(app.buttons["Añadir planta"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Añadir planta"].firstMatch.tap()
 
@@ -41,7 +41,7 @@ final class PlantsUITests: XCTestCase {
         monstiRow.tap()
         XCTAssertTrue(app.staticTexts["Cuidados"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Luz indirecta brillante"].exists)
-        XCTAssertTrue(app.staticTexts["Ficha botánica local de Savia (sin consumo de IA)."].exists)
+        XCTAssertTrue(app.staticTexts["Ficha botánica local de Savia."].exists)
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Tóxica para mascotas'")).firstMatch.exists)
 
         // @REQ-046 Editar apodo de Monsti a Costilla
@@ -112,7 +112,7 @@ final class PlantsUITests: XCTestCase {
 
     @MainActor
     private func setupHouseAndTwoRooms() {
-        app.tabBars.buttons["Casa"].tap()
+        app.buttons["savia_tab_casa"].tap()
         XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
         app.buttons["Crear mi casa"].tap()
 

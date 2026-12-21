@@ -49,7 +49,9 @@ struct PlantDetailView: View {
                     healthHistorySection(plant: plant)
                     actionsSection(plant: plant)
                 }
-                .padding(SaviaSpacing.lg)
+                .padding(.horizontal, SaviaSpacing.lg)
+                .padding(.top, SaviaSpacing.lg)
+                .padding(.bottom, SaviaSpacing.xl)
             }
         }
         .background(SaviaColor.bg)
@@ -120,48 +122,145 @@ struct PlantDetailView: View {
 
     private func headerSection(plant: Plant, room: Room?) -> some View {
         SaviaCard {
-            HStack(spacing: SaviaSpacing.md) {
-                PlantThumbnail(photoData: plant.photoData, size: 72)
+            VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+                HStack(alignment: .center, spacing: SaviaSpacing.md) {
+                    PlantThumbnail(photoData: plant.photoData, size: 76)
 
-                VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
-                    Text(displayName)
-                        .font(SaviaTypography.title)
-                        .foregroundStyle(SaviaColor.text)
-                    Text(plant.species.scientificName)
-                        .font(SaviaTypography.subhead.italic())
-                        .foregroundStyle(SaviaColor.textMuted)
-                    if let room {
-                        let effectiveLight = store.effectiveLight(for: plant, in: room)
-                        HStack(spacing: SaviaSpacing.xs) {
-                            SaviaChip(
-                                room.name,
-                                icon: room.placement == .outdoor ? "sun.max" : "house"
-                            )
-                            SaviaBadge(
-                                effectiveLight.displayName,
-                                tone: .primary,
-                                icon: "sun.max"
-                            )
-                        }
-                        HStack(spacing: SaviaSpacing.xs) {
-                            SaviaBadge(plant.lightExposure.shortName, tone: .neutral, icon: "mappin")
-                            SaviaBadge(plant.size.displayName, tone: .neutral, icon: "leaf")
-                            if plant.hasDrainageSaucer {
-                                SaviaBadge("Con plato", tone: .water, icon: "drop")
-                            }
-                            if plant.climateExposure != .away {
-                                SaviaBadge(
-                                    plant.climateExposure.displayName,
-                                    tone: .warn,
-                                    icon: plant.climateExposure == .nearHeating ? "flame" : (plant.climateExposure == .underHeatPump ? "wind" : "snowflake")
-                                )
+                    VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                        Text(displayName)
+                            .font(SaviaTypography.title)
+                            .foregroundStyle(SaviaColor.text)
+                        Text(plant.species.scientificName)
+                            .font(SaviaTypography.subhead.italic())
+                            .foregroundStyle(SaviaColor.textMuted)
+                        if let room {
+                            HStack(spacing: SaviaSpacing.xs) {
+                                Image(systemName: room.placement == .outdoor ? "sun.max.fill" : "house.fill")
+                                    .font(SaviaTypography.caption)
+                                    .foregroundStyle(SaviaColor.primary)
+                                    .accessibilityHidden(true)
+                                Text(room.name)
+                                    .font(SaviaTypography.bodyStrong)
+                                    .foregroundStyle(SaviaColor.primary)
                             }
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if let room {
+                    let effectiveLight = store.effectiveLight(for: plant, in: room)
+                    Divider()
+
+                    LazyVGrid(
+                        columns: [
+                            GridItem(.flexible(), spacing: SaviaSpacing.md),
+                            GridItem(.flexible(), spacing: SaviaSpacing.md),
+                        ],
+                        alignment: .leading,
+                        spacing: SaviaSpacing.md
+                    ) {
+                        plantSpecItem(
+                            icon: "sun.max.fill",
+                            tint: SaviaColor.primary,
+                            tintBackground: SaviaColor.primaryTint,
+                            label: "Luz",
+                            value: effectiveLight.displayName
+                        )
+                        plantSpecItem(
+                            icon: "mappin.and.ellipse",
+                            tint: SaviaColor.text,
+                            tintBackground: SaviaColor.surfaceSubtle,
+                            label: "Posición",
+                            value: plant.lightExposure.shortName
+                        )
+                        plantSpecItem(
+                            icon: "leaf.fill",
+                            tint: SaviaColor.primary,
+                            tintBackground: SaviaColor.primaryTint,
+                            label: "Tamaño",
+                            value: plant.size.displayName
+                        )
+                        plantSpecItem(
+                            icon: "drop.fill",
+                            tint: plant.hasDrainageSaucer ? SaviaColor.water : SaviaColor.textMuted,
+                            tintBackground: plant.hasDrainageSaucer ? SaviaColor.waterTint : SaviaColor.surfaceSubtle,
+                            label: "Plato",
+                            value: plant.hasDrainageSaucer ? "Con plato" : "Sin plato"
+                        )
+                    }
+
+                    if plant.climateExposure != .away {
+                        HStack(spacing: SaviaSpacing.sm) {
+                            Image(systemName: climateBadgeIcon(for: plant.climateExposure))
+                                .font(SaviaTypography.bodyStrong)
+                                .foregroundStyle(SaviaColor.warn)
+                                .frame(width: 32, height: 32)
+                                .background(
+                                    SaviaColor.surface,
+                                    in: RoundedRectangle(cornerRadius: SaviaRadius.xs, style: .continuous)
+                                )
+                                .accessibilityHidden(true)
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Climatización")
+                                    .font(SaviaTypography.caption)
+                                    .foregroundStyle(SaviaColor.textMuted)
+                                Text(plant.climateExposure.displayName)
+                                    .font(SaviaTypography.subhead.weight(.semibold))
+                                    .foregroundStyle(SaviaColor.text)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(SaviaSpacing.sm)
+                        .background(
+                            SaviaColor.warnTint,
+                            in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                                .strokeBorder(SaviaColor.warn.opacity(0.35), lineWidth: 1)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Climatización: \(plant.climateExposure.displayName)")
+                    }
+                }
             }
         }
+    }
+
+    private func plantSpecItem(
+        icon: String,
+        tint: Color,
+        tintBackground: Color,
+        label: String,
+        value: String
+    ) -> some View {
+        HStack(alignment: .center, spacing: SaviaSpacing.sm) {
+            Image(systemName: icon)
+                .font(SaviaTypography.subhead.weight(.semibold))
+                .foregroundStyle(tint)
+                .frame(width: 32, height: 32)
+                .background(
+                    tintBackground,
+                    in: RoundedRectangle(cornerRadius: SaviaRadius.xs, style: .continuous)
+                )
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label)
+                    .font(SaviaTypography.caption)
+                    .foregroundStyle(SaviaColor.textMuted)
+                Text(value)
+                    .font(SaviaTypography.subhead.weight(.semibold))
+                    .foregroundStyle(SaviaColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label): \(value)")
     }
 
     private func wateringStatusSection(plant: Plant, room: Room?) -> some View {
@@ -299,7 +398,7 @@ struct PlantDetailView: View {
 
                 Text(
                     careGuide.source == .localCatalog
-                        ? "Ficha botánica local de Savia (sin consumo de IA)."
+                        ? "Ficha botánica local de Savia."
                         : "Consejos generados por IA (Gemini) y guardados en este iPhone; pueden contener errores."
                 )
                 .font(SaviaTypography.caption)
@@ -407,6 +506,15 @@ struct PlantDetailView: View {
             careGuide = nil
             careError = GardenStore.userMessage(for: error)
         }
+    }
+}
+
+fileprivate func climateBadgeIcon(for option: ClimateExposure) -> String {
+    switch option {
+    case .nearHeating: "flame"
+    case .underAC: "snowflake"
+    case .nearHeatingAndAC, .underHeatPump: "wind"
+    case .away: "leaf"
     }
 }
 
@@ -567,15 +675,21 @@ private struct EditPlantSheet: View {
                                         .font(SaviaTypography.bodyStrong)
                                         .foregroundStyle(SaviaColor.text)
 
+                                    if (room.hasHeating && room.hasAirConditioning) || room.hasHeatPump {
+                                        Text("Puedes marcar calefacción y aire a la vez; la bomba frío/calor aplica en invierno y verano.")
+                                            .font(SaviaTypography.caption)
+                                            .foregroundStyle(SaviaColor.textMuted)
+                                    }
+
                                     ScrollView(.horizontal, showsIndicators: false) {
                                         HStack(spacing: SaviaSpacing.xs) {
                                             ForEach(climateOptions, id: \.self) { option in
                                                 SaviaChip(
                                                     option.displayName,
-                                                    icon: option == .nearHeating ? "flame" : (option == .underAC ? "snowflake" : "leaf"),
-                                                    isSelected: climateExposure == option
+                                                    icon: climateBadgeIcon(for: option),
+                                                    isSelected: climateExposure.isSelectedOption(option)
                                                 ) {
-                                                    climateExposure = option
+                                                    climateExposure = climateExposure.toggling(option)
                                                 }
                                             }
                                         }

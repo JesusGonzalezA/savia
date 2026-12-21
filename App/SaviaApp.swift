@@ -108,29 +108,37 @@ struct SaviaApp: App {
 
 struct ContentView: View {
     let store: GardenStore
+    @State private var selectedTab: String = "hoy"
+
+    private let wheelItems: [SaviaWheelTabItem] = [
+        SaviaWheelTabItem(id: "hoy", title: "Hoy", icon: "drop", selectedIcon: "drop.fill"),
+        SaviaWheelTabItem(id: "plantas", title: "Plantas", icon: "leaf", selectedIcon: "leaf.fill"),
+        SaviaWheelTabItem(id: "casa", title: "Casa", icon: "house", selectedIcon: "house.fill"),
+        SaviaWheelTabItem(id: "ajustes", title: "Ajustes", icon: "gearshape", selectedIcon: "gearshape.fill"),
+    ]
 
     var body: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             TodayTabView(store: store)
-                .tabItem { Label("Hoy", systemImage: "drop") }
-                .toolbarBackground(SaviaColor.surface, for: .tabBar)
-                .toolbarBackground(.visible, for: .tabBar)
+                .tag("hoy")
 
             PlantsTabView(store: store)
-                .tabItem { Label("Plantas", systemImage: "leaf") }
-                .toolbarBackground(SaviaColor.surface, for: .tabBar)
-                .toolbarBackground(.visible, for: .tabBar)
+                .tag("plantas")
 
             HouseTabView(store: store)
-                .tabItem { Label("Casa", systemImage: "house") }
-                .toolbarBackground(SaviaColor.surface, for: .tabBar)
-                .toolbarBackground(.visible, for: .tabBar)
+                .tag("casa")
 
             SettingsTabView(store: store)
-                .tabItem { Label("Ajustes", systemImage: "gearshape") }
-                .toolbarBackground(SaviaColor.surface, for: .tabBar)
-                .toolbarBackground(.visible, for: .tabBar)
+                .tag("ajustes")
         }
+        #if os(iOS)
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .ignoresSafeArea(edges: .top)
+        #endif
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            SaviaWheelDock(items: wheelItems, selectedID: $selectedTab)
+        }
+        .background((selectedTab == "hoy" ? SaviaColor.soilBase : SaviaColor.bg).ignoresSafeArea())
         .tint(SaviaColor.primary)
     }
 }

@@ -6,10 +6,10 @@ Característica: Notificaciones locales diarias de riego
   Quiero recibir un aviso diario a la hora que yo elija cuando haya plantas que regar
   Para no olvidarme de regarlas sin recibir molestias innecesarias
 
-  Escenario: Activar el aviso diario y configurar la hora en Ajustes
+  Escenario: Activar el aviso diario y elegir cualquier hora y minuto en Ajustes
     Dado que estoy en "Ajustes" y permito las notificaciones en el iPhone
-    Cuando activo el aviso diario de riego y elijo las "09:00"
-    Entonces queda guardada la hora "09:00" para el recordatorio diario
+    Cuando activo el aviso diario de riego y elijo las "09:30" con el selector de hora (o un acceso rápido como "09:00")
+    Entonces queda guardada la hora elegida para el recordatorio diario
     Y se programa el aviso local para los días con riego pendiente
 
   Escenario: Recibir un único aviso resumen cuando toca regar hoy

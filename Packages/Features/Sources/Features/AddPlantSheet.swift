@@ -442,28 +442,43 @@ struct AddPlantSheet: View {
                 }
             }
 
-            if climateOptions.count > 1 {
-                VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                    Text("Proximidad a climatización")
-                        .font(SaviaTypography.bodyStrong)
-                        .foregroundStyle(SaviaColor.text)
+                if climateOptions.count > 1 {
+                    VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                        Text("Proximidad a climatización")
+                            .font(SaviaTypography.bodyStrong)
+                            .foregroundStyle(SaviaColor.text)
 
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: SaviaSpacing.xs) {
-                            ForEach(climateOptions, id: \.self) { option in
-                                SaviaChip(
-                                    option.displayName,
-                                    icon: option == .nearHeating ? "flame" : (option == .underAC ? "snowflake" : "leaf"),
-                                    isSelected: climateExposure == option
-                                ) {
-                                    climateExposure = option
+                        if (room.hasHeating && room.hasAirConditioning) || room.hasHeatPump {
+                            Text("Puedes marcar calefacción y aire a la vez; la bomba frío/calor aplica en invierno y verano.")
+                                .font(SaviaTypography.caption)
+                                .foregroundStyle(SaviaColor.textMuted)
+                        }
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: SaviaSpacing.xs) {
+                                ForEach(climateOptions, id: \.self) { option in
+                                    SaviaChip(
+                                        option.displayName,
+                                        icon: climateIcon(for: option),
+                                        isSelected: climateExposure.isSelectedOption(option)
+                                    ) {
+                                        climateExposure = climateExposure.toggling(option)
+                                    }
+                                    .accessibilityLabel("Climatización: \(option.displayName)")
                                 }
-                                .accessibilityLabel("Climatización: \(option.displayName)")
                             }
                         }
                     }
                 }
-            }
+        }
+    }
+
+    private func climateIcon(for option: ClimateExposure) -> String {
+        switch option {
+        case .nearHeating: "flame"
+        case .underAC: "snowflake"
+        case .nearHeatingAndAC, .underHeatPump: "wind"
+        case .away: "leaf"
         }
     }
 

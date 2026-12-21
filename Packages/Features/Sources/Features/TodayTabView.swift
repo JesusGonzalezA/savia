@@ -46,18 +46,18 @@ public struct TodayTabView: View {
                                 }
                             }
                             .padding(.horizontal, SaviaSpacing.lg)
-                            .padding(.top, 48)
-                            .padding(.bottom, SaviaSpacing.xxl)
+                            .padding(.top, 64)
+                            .padding(.bottom, SaviaSpacing.xl)
                             .frame(maxWidth: .infinity, minHeight: 540, alignment: .topLeading)
                         }
-                        .padding(.top, -36)
+                        .padding(.top, -56)
                     } else {
                         welcomeOnboarding
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(SaviaColor.soilBase)
+            .background(SaviaColor.soilBase.ignoresSafeArea())
             .ignoresSafeArea(edges: .top)
             #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
@@ -144,11 +144,11 @@ public struct TodayTabView: View {
                     Spacer(minLength: SaviaSpacing.xxxl)
                 }
                 .padding(.horizontal, SaviaSpacing.lg)
-                .padding(.top, 48)
-                .padding(.bottom, SaviaSpacing.xxl)
+                .padding(.top, 64)
+                .padding(.bottom, SaviaSpacing.xl)
                 .frame(maxWidth: .infinity, minHeight: 540, alignment: .topLeading)
             }
-            .padding(.top, -36)
+            .padding(.top, -56)
         }
     }
 

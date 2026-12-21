@@ -15,7 +15,7 @@ Característica: Ficha de cuidados de la especie con base de datos local
       | Tema         | Ejemplo de contenido                                      |
       | Luz          | Luz indirecta brillante                                   |
       | Toxicidad    | Tóxica para gatos y perros                                |
-    Y veo la nota "Ficha botánica local de Savia (sin consumo de IA)."
+    Y veo la nota "Ficha botánica local de Savia."
     Y no se realiza ninguna llamada a Gemini
 
   Escenario: Una especie no incluida en el catálogo se consulta en Gemini y se guarda localmente

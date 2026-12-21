@@ -269,12 +269,12 @@ public enum WateringEngine {
         switch activeClimateMode(for: room, weather: weather) {
         case .heating(let target):
             interval *= max(0.75, 0.88 - max(0.0, target - 20.0) * 0.015)
-            if plant?.climateExposure == .nearHeating || plant?.climateExposure == .underHeatPump {
+            if plant?.climateExposure.isExposedToHeating == true {
                 interval *= 0.85
             }
         case .cooling(let target):
             interval *= max(0.75, 0.88 - max(0.0, 25.0 - target) * 0.015)
-            if plant?.climateExposure == .underAC || plant?.climateExposure == .underHeatPump {
+            if plant?.climateExposure.isExposedToCooling == true {
                 interval *= 0.85
             }
         case .none:

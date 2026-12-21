@@ -323,6 +323,37 @@ struct WateringEngineTests {
         #expect(pumpHot.intervalDays < plainHot.intervalDays)
     }
 
+    @Test("Exposición combinada a calefacción y aire se alterna y acelera el riego en frío y calor")
+    func combinedHeatingAndACExposure() throws {
+        var exposure: ClimateExposure = .away
+        exposure = exposure.toggling(.nearHeating)
+        #expect(exposure == .nearHeating)
+        exposure = exposure.toggling(.underAC)
+        #expect(exposure == .nearHeatingAndAC)
+        #expect(exposure.isSelectedOption(.nearHeating))
+        #expect(exposure.isSelectedOption(.underAC))
+        #expect(exposure.isExposedToHeating)
+        #expect(exposure.isExposedToCooling)
+        #expect(exposure.toggling(.nearHeating) == .underAC)
+        #expect(exposure.toggling(.away) == .away)
+
+        let bothRoom = try Room(name: "Salón", placement: .indoor, hasAirConditioning: true, hasHeating: true)
+        let plainRoom = try Room(name: "Salón", placement: .indoor)
+        let plant = try Plant(
+            species: try Species(scientificName: "Monstera deliciosa"),
+            roomID: bothRoom.id,
+            climateExposure: .nearHeatingAndAC
+        )
+
+        let plainCold = WateringEngine.calculate(profile: .monstera, room: plainRoom, season: .winter, weather: coldWeather)
+        let bothCold = WateringEngine.calculate(profile: .monstera, room: bothRoom, plant: plant, season: .winter, weather: coldWeather)
+        #expect(bothCold.intervalDays < plainCold.intervalDays)
+
+        let plainHot = WateringEngine.calculate(profile: .monstera, room: plainRoom, season: .summer, weather: hotWeather)
+        let bothHot = WateringEngine.calculate(profile: .monstera, room: bothRoom, plant: plant, season: .summer, weather: hotWeather)
+        #expect(bothHot.intervalDays < plainHot.intervalDays)
+    }
+
     @Test("Comprobación de sustrato pospone 0, 2 o 3 días")
     func substrateMoisturePostponesCorrectly() {
         var calendar = Calendar(identifier: .gregorian)

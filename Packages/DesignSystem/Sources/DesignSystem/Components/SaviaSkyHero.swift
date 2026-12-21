@@ -79,15 +79,6 @@ public struct SaviaSkyHero: View {
         }
     }
 
-    private var seasonKanji: String {
-        switch seasonTheme {
-        case .spring: "春"
-        case .summer: "夏"
-        case .autumn: "秋"
-        case .winter: "冬"
-        }
-    }
-
     private var isAnimationPaused: Bool {
         reduceMotion || ProcessInfo.processInfo.arguments.contains("UITEST_MODE")
     }
@@ -142,12 +133,12 @@ public struct SaviaSkyHero: View {
                 }
                 .frame(width: geo.size.width, height: heroHeight)
                 .clipped()
-                // Transición orgánica suave en los últimos ~44 pt inferiores hacia la tierra/musgo
+                // Transición orgánica larga en el tercio inferior hacia la tierra
                 .mask {
                     LinearGradient(
                         stops: [
                             .init(color: .black, location: 0.0),
-                            .init(color: .black, location: 0.84),
+                            .init(color: .black, location: 0.72),
                             .init(color: .clear, location: 1.0),
                         ],
                         startPoint: .top,
@@ -161,9 +152,9 @@ public struct SaviaSkyHero: View {
             VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(zoneLabel.uppercased()) · \(periodLabel.uppercased())")
+                        Text("\(zoneLabel.uppercased()) · \(seasonLabel.uppercased()) · \(periodLabel.uppercased())")
                             .font(SaviaTypography.micro)
-                            .tracking(1.1)
+                            .tracking(1.0)
                             .foregroundStyle(Color.white.opacity(0.95))
 
                         HStack(alignment: .firstTextBaseline, spacing: SaviaSpacing.sm) {
@@ -198,20 +189,6 @@ public struct SaviaSkyHero: View {
                     .shadow(color: .black.opacity(0.32), radius: 4, x: 0, y: 1)
 
                     Spacer()
-
-                    // Sello japonés Hanko de estación
-                    Text(seasonKanji)
-                        .font(.system(size: 18, weight: .bold, design: .serif))
-                        .foregroundStyle(SaviaColor.hankoRed)
-                        .frame(width: 34, height: 34)
-                        .background(SaviaColor.hankoPaper.opacity(0.94), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(SaviaColor.hankoRed, lineWidth: 2)
-                        }
-                        .rotationEffect(.degrees(-5))
-                        .shadow(color: .black.opacity(0.22), radius: 4, x: 0, y: 2)
-                        .accessibilityHidden(true)
                 }
 
                 Spacer()

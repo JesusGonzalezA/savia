@@ -73,6 +73,18 @@ public struct SettingsTabView: View {
                                 )
 
                                 if store.reminderSettings.isEnabled {
+                                    DatePicker(
+                                        "Hora del aviso",
+                                        selection: reminderTimeBinding,
+                                        displayedComponents: .hourAndMinute
+                                    )
+                                    .datePickerStyle(.compact)
+                                    .font(SaviaTypography.bodyStrong)
+                                    .foregroundStyle(SaviaColor.text)
+                                    .tint(SaviaColor.primary)
+                                    .frame(minHeight: SaviaTouchTarget.minSize)
+                                    .accessibilityLabel("Hora del aviso")
+
                                     ScrollView(.horizontal, showsIndicators: false) {
                                         HStack(spacing: SaviaSpacing.xs) {
                                             ForEach([8, 9, 10, 20], id: \.self) { hour in
@@ -80,7 +92,7 @@ public struct SettingsTabView: View {
                                                 SaviaChip(
                                                     label,
                                                     icon: "clock",
-                                                    isSelected: store.reminderSettings.hour == hour
+                                                    isSelected: store.reminderSettings.hour == hour && store.reminderSettings.minute == 0
                                                 ) {
                                                     Task {
                                                         await store.updateReminder(
@@ -158,7 +170,9 @@ public struct SettingsTabView: View {
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
                 }
-                .padding(SaviaSpacing.lg)
+                .padding(.horizontal, SaviaSpacing.lg)
+                .padding(.top, SaviaSpacing.lg)
+                .padding(.bottom, SaviaSpacing.xl)
             }
             .background(SaviaColor.bg)
             .navigationTitle("Ajustes")
@@ -272,6 +286,25 @@ public struct SettingsTabView: View {
                 }
             }
         }
+    }
+
+    private var reminderTimeBinding: Binding<Date> {
+        Binding(
+            get: {
+                var components = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+                components.hour = store.reminderSettings.hour
+                components.minute = store.reminderSettings.minute
+                return Calendar.current.date(from: components) ?? Date()
+            },
+            set: { newDate in
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: newDate)
+                let hour = parts.hour ?? store.reminderSettings.hour
+                let minute = parts.minute ?? store.reminderSettings.minute
+                Task {
+                    await store.updateReminder(isEnabled: true, hour: hour, minute: minute)
+                }
+            }
+        )
     }
 
     private func testSecret(for key: SecretKey, title: String) async {

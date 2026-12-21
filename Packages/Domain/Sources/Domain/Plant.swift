@@ -132,6 +132,7 @@ public enum ClimateExposure: String, Sendable, Equatable, Codable, CaseIterable 
     case away
     case nearHeating
     case underAC
+    case nearHeatingAndAC
     case underHeatPump
 
     public var displayName: String {
@@ -139,7 +140,81 @@ public enum ClimateExposure: String, Sendable, Equatable, Codable, CaseIterable 
         case .away: "Alejada"
         case .nearHeating: "Junto a calefacción"
         case .underAC: "Bajo el aire acondicionado"
+        case .nearHeatingAndAC: "Junto a calefacción y aire"
         case .underHeatPump: "Bajo bomba frío/calor"
+        }
+    }
+
+    public var isExposedToHeating: Bool {
+        self == .nearHeating || self == .underHeatPump || self == .nearHeatingAndAC
+    }
+
+    public var isExposedToCooling: Bool {
+        self == .underAC || self == .underHeatPump || self == .nearHeatingAndAC
+    }
+
+    public func isSelectedOption(_ option: ClimateExposure) -> Bool {
+        switch option {
+        case .away: self == .away
+        case .nearHeating: self == .nearHeating || self == .nearHeatingAndAC
+        case .underAC: self == .underAC || self == .nearHeatingAndAC
+        case .nearHeatingAndAC: self == .nearHeatingAndAC
+        case .underHeatPump: self == .underHeatPump
+        }
+    }
+
+    public func toggling(_ option: ClimateExposure) -> ClimateExposure {
+        switch option {
+        case .away:
+            return .away
+        case .underHeatPump:
+            return self == .underHeatPump ? .away : .underHeatPump
+        case .nearHeatingAndAC:
+            return self == .nearHeatingAndAC ? .away : .nearHeatingAndAC
+        case .nearHeating:
+            switch self {
+            case .away: return .nearHeating
+            case .nearHeating: return .away
+            case .underAC: return .nearHeatingAndAC
+            case .nearHeatingAndAC: return .underAC
+            case .underHeatPump: return .underAC
+            }
+        case .underAC:
+            switch self {
+            case .away: return .underAC
+            case .underAC: return .away
+            case .nearHeating: return .nearHeatingAndAC
+            case .nearHeatingAndAC: return .nearHeating
+            case .underHeatPump: return .nearHeating
+            }
+        }
+    }
+
+    public func clamped(for room: Room) -> ClimateExposure {
+        guard room.placement == .indoor else { return .away }
+        switch self {
+        case .away:
+            return .away
+        case .underHeatPump:
+            if room.hasHeatPump { return .underHeatPump }
+            if room.hasHeating && room.hasAirConditioning { return .nearHeatingAndAC }
+            if room.hasHeating { return .nearHeating }
+            if room.hasAirConditioning { return .underAC }
+            return .away
+        case .nearHeatingAndAC:
+            if room.hasHeating && room.hasAirConditioning { return .nearHeatingAndAC }
+            if room.hasHeating { return .nearHeating }
+            if room.hasAirConditioning { return .underAC }
+            if room.hasHeatPump { return .underHeatPump }
+            return .away
+        case .nearHeating:
+            if room.hasHeating { return .nearHeating }
+            if room.hasHeatPump { return .underHeatPump }
+            return .away
+        case .underAC:
+            if room.hasAirConditioning { return .underAC }
+            if room.hasHeatPump { return .underHeatPump }
+            return .away
         }
     }
 

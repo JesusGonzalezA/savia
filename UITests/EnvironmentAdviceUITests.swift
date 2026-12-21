@@ -14,7 +14,7 @@ final class EnvironmentAdviceUITests: XCTestCase {
     @MainActor
     func testFrostVentilationRelocationAndDeleteAllData() {
         // 1. Casa + Pasillo (interior, poca luz, calefacción + ventana) + Terraza (exterior, sol directo)
-        app.tabBars.buttons["Casa"].tap()
+        app.buttons["savia_tab_casa"].tap()
         XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
         app.buttons["Crear mi casa"].tap()
 
@@ -55,7 +55,7 @@ final class EnvironmentAdviceUITests: XCTestCase {
         addManualPlant(speciesChip: nil, customSpecies: "Ocimum basilicum", roomName: "Terraza", climateAccessibilityLabel: nil)
 
         // 3. Verificar consejos en pantalla Hoy (@REQ-140, @REQ-141)
-        app.tabBars.buttons["Hoy"].tap()
+        app.buttons["savia_tab_hoy"].tap()
         XCTAssertTrue(app.staticTexts["Consejos"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Ventila Pasillo'")).firstMatch.exists)
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'junto a la calefacción activa'")).firstMatch.exists)
@@ -63,7 +63,7 @@ final class EnvironmentAdviceUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Sugerencia: mover a Terraza'")).firstMatch.exists)
 
         // 4. Ajustes: verificar exportación y borrar todos los datos (#29 local, #30)
-        app.tabBars.buttons["Ajustes"].tap()
+        app.buttons["savia_tab_ajustes"].tap()
         XCTAssertTrue(app.buttons["Exportar mis datos"].waitForExistence(timeout: 5))
         app.buttons["Borrar todos mis datos"].tap()
 
@@ -71,13 +71,13 @@ final class EnvironmentAdviceUITests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         alert.buttons["Borrar todo"].tap()
 
-        app.tabBars.buttons["Casa"].tap()
+        app.buttons["savia_tab_casa"].tap()
         XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
     }
 
     @MainActor
     private func addManualPlant(speciesChip: String?, customSpecies: String?, roomName: String, climateAccessibilityLabel: String? = nil) {
-        app.tabBars.buttons["Plantas"].tap()
+        app.buttons["savia_tab_plantas"].tap()
         XCTAssertTrue(app.buttons["Añadir planta"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Añadir planta"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Escribir especie a mano"].waitForExistence(timeout: 5))

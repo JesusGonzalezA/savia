@@ -58,23 +58,26 @@ struct EnvironmentAdvisorTests {
         let species = try Species(scientificName: "Monstera deliciosa")
         let nearHeat = try Plant(species: species, nickname: "Moni", roomID: salon.id, climateExposure: .nearHeating)
         let underAC = try Plant(species: species, nickname: "Potus", roomID: salon.id, climateExposure: .underAC)
+        let both = try Plant(species: species, nickname: "Ficus", roomID: salon.id, climateExposure: .nearHeatingAndAC)
 
         let coldAdvice = EnvironmentAdvisor.dailyAdvice(
             rooms: [salon],
-            plants: [nearHeat, underAC],
+            plants: [nearHeat, underAC, both],
             needsByPlantID: [:],
             forecast: EnvironmentForecast(minTemperatureCelsius: 1, maxTemperatureCelsius: 11)
         )
         #expect(coldAdvice.contains { $0.kind == .nearActiveHeating && $0.plantID == nearHeat.id })
+        #expect(coldAdvice.contains { $0.kind == .nearActiveHeating && $0.plantID == both.id })
         #expect(!coldAdvice.contains { $0.kind == .underActiveAC })
 
         let hotAdvice = EnvironmentAdvisor.dailyAdvice(
             rooms: [salon],
-            plants: [nearHeat, underAC],
+            plants: [nearHeat, underAC, both],
             needsByPlantID: [:],
             forecast: EnvironmentForecast(minTemperatureCelsius: 22, maxTemperatureCelsius: 33)
         )
         #expect(hotAdvice.contains { $0.kind == .underActiveAC && $0.plantID == underAC.id })
+        #expect(hotAdvice.contains { $0.kind == .underActiveAC && $0.plantID == both.id })
         #expect(!hotAdvice.contains { $0.kind == .nearActiveHeating })
     }
 

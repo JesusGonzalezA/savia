@@ -29,7 +29,7 @@ final class HouseAndRoomsUITests: XCTestCase {
 
     @MainActor
     func testCreateEditAndDeleteHouseByManualAddress() {
-        app.tabBars.buttons["Casa"].tap()
+        app.buttons["savia_tab_casa"].tap()
         XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
         app.buttons["Crear mi casa"].tap()
 
@@ -137,7 +137,7 @@ final class HouseAndRoomsUITests: XCTestCase {
 
     @MainActor
     func testSaveAndDeleteAISecretInSettings() {
-        app.tabBars.buttons["Ajustes"].tap()
+        app.buttons["savia_tab_ajustes"].tap()
         XCTAssertTrue(app.staticTexts["Claves de IA"].waitForExistence(timeout: 5))
 
         // Configurar primera clave (Pl@ntNet): primero rechaza una clave inválida
@@ -177,7 +177,7 @@ final class HouseAndRoomsUITests: XCTestCase {
 
     @MainActor
     private func createHouseUsingCurrentLocation(name: String) {
-        app.tabBars.buttons["Casa"].tap()
+        app.buttons["savia_tab_casa"].tap()
         XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
         app.buttons["Crear mi casa"].tap()
 
