@@ -44,19 +44,22 @@ final class TodayWateringUITests: XCTestCase {
         createHouseAndRoom(roomName: "Salón", outdoor: false)
         addRoom(roomName: "Terraza", outdoor: true)
 
-        addManualPlant(suggestion: "Monstera deliciosa (Costilla de Adán)", nickname: "Monsti", roomName: "Salón")
-        addManualPlant(suggestion: "Salvia rosmarinus (Romero)", nickname: "", roomName: "Terraza")
+        addManualPlant(suggestion: "Monstera deliciosa (Costilla de Adán)", nickname: "Monsti", roomName: "Salón", exposureAccessibilityLabel: nil)
+        addManualPlant(suggestion: "Salvia rosmarinus (Romero)", nickname: "", roomName: "Terraza", exposureAccessibilityLabel: "Posición: Al descubierto")
+        addManualPlant(suggestion: "Salvia rosmarinus (Romero)", nickname: "Romero techo", roomName: "Terraza", exposureAccessibilityLabel: "Posición: Bajo techo o pérgola")
 
         app.tabBars.buttons["Hoy"].tap()
-        XCTAssertTrue(app.staticTexts["Regar hoy · 1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Regar hoy · 2"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Puedes saltártelo"].exists)
         XCTAssertTrue(app.buttons["Marcar Monsti como regada"].exists)
+        XCTAssertTrue(app.buttons["Marcar Romero techo como regada"].exists)
         XCTAssertTrue(app.buttons["Regar Romero igualmente"].exists)
         XCTAssertTrue(app.staticTexts["Terraza · Previsión de lluvia"].exists)
 
         app.buttons["Regar Romero igualmente"].tap()
         XCTAssertFalse(app.buttons["Regar Romero igualmente"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["Marcar Monsti como regada"].exists)
+        XCTAssertTrue(app.buttons["Marcar Romero techo como regada"].exists)
     }
 
     @MainActor
@@ -109,11 +112,12 @@ final class TodayWateringUITests: XCTestCase {
         app.buttons["Guardar estancia"].tap()
 
         let placementLabel = outdoor ? "exterior" : "interior"
-        XCTAssertTrue(app.buttons["\(roomName), \(placementLabel), luz media, 0 plantas"].waitForExistence(timeout: 5))
+        let obstructionLabel = outdoor ? "despejada" : "calle o edificios enfrente"
+        XCTAssertTrue(app.buttons["\(roomName), \(placementLabel), \(obstructionLabel), 0 plantas"].waitForExistence(timeout: 5))
     }
 
     @MainActor
-    private func addManualPlant(suggestion: String, nickname: String, roomName: String) {
+    private func addManualPlant(suggestion: String, nickname: String, roomName: String, exposureAccessibilityLabel: String? = nil) {
         app.tabBars.buttons["Plantas"].tap()
         XCTAssertTrue(app.buttons["Añadir planta"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Añadir planta"].firstMatch.tap()
@@ -131,6 +135,11 @@ final class TodayWateringUITests: XCTestCase {
         }
 
         app.buttons["Estancia: \(roomName)"].tap()
+        if let exposureAccessibilityLabel {
+            let exposureButton = app.buttons[exposureAccessibilityLabel]
+            XCTAssertTrue(exposureButton.waitForExistence(timeout: 3))
+            exposureButton.tap()
+        }
         app.buttons["Guardar planta"].tap()
         XCTAssertFalse(app.navigationBars["Añadir planta"].waitForExistence(timeout: 2))
     }

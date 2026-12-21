@@ -30,6 +30,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.jesusgonzaleza.savia
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "Apple Development"
         SWIFT_VERSION: "6.0"
         SWIFT_STRICT_CONCURRENCY: complete
         GENERATE_INFOPLIST_FILE: YES
@@ -53,3 +55,22 @@ targets:
         TEST_TARGET_NAME: Savia
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: dev.jesusgonzaleza.savia.uitests
+
+schemes:
+  Savia:
+    build:
+      targets:
+        Savia: all
+        SaviaUITests: test
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - SaviaUITests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

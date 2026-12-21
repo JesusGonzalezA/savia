@@ -99,7 +99,7 @@ final class DoctorFlowUITests: XCTestCase {
         roomName.tap()
         roomName.typeText("Salón\n")
         app.buttons["Guardar estancia"].tap()
-        XCTAssertTrue(app.buttons["Salón, interior, luz media, 0 plantas"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Salón, interior, calle o edificios enfrente, 0 plantas"].waitForExistence(timeout: 5))
 
         app.tabBars.buttons["Plantas"].tap()
         XCTAssertTrue(app.buttons["Añadir planta"].firstMatch.waitForExistence(timeout: 5))

@@ -24,10 +24,25 @@ Característica: Reglas de los datos de una estancia
     Entonces la estancia no se guarda
     Y veo el aviso "El nombre puede tener como máximo 30 caracteres"
 
-  Escenario: Interior o exterior y nivel de luz son obligatorios
-    Cuando intento guardar la estancia "Cocina" sin indicar si es interior o exterior ni su nivel de luz
+  Escenario: El nombre y si es interior o exterior son obligatorios
+    Cuando intento guardar la estancia "Cocina" sin indicar si es interior o exterior
     Entonces la estancia no se guarda
     Y veo qué datos me faltan por indicar
+
+  Esquema del escenario: Conversión de grados de la brújula a orientación
+    Cuando la brújula mide <grados> grados
+    Entonces la orientación resultante es "<orientación>"
+
+    Ejemplos:
+      | grados | orientación |
+      | 0      | Norte       |
+      | 45     | Noreste     |
+      | 90     | Este        |
+      | 135    | Sureste     |
+      | 180    | Sur         |
+      | 225    | Suroeste    |
+      | 270    | Oeste       |
+      | 315    | Noroeste    |
 
   Esquema del escenario: Orientaciones válidas
     Cuando creo la estancia "Dormitorio" con orientación <orientación>
@@ -54,13 +69,17 @@ Característica: Reglas de los datos de una estancia
       | Norte y Sur |
       | Este y Oeste|
 
-  Escenario: Las estancias exteriores no tienen calefacción, aire acondicionado ni ventana
-    Dado que la estancia "Cocina" es interior y tiene calefacción
+  Escenario: Las estancias exteriores no tienen calefacción, aire acondicionado, ventana ni humedad percibida
+    Dado que la estancia "Cocina" es interior y tiene calefacción, ventana y humedad "Seca"
     Cuando la cambio a exterior
-    Entonces la "Cocina" queda sin calefacción, sin aire acondicionado y sin ventana
+    Entonces la "Cocina" queda sin calefacción, sin aire acondicionado, sin ventana y sin humedad percibida
 
-  Esquema del escenario: Valores de humedad percibida
-    Cuando creo la estancia "Baño" con humedad percibida <humedad>
+  Escenario: La temperatura de climatización se mantiene en un rango razonable
+    Cuando configuro la calefacción en 30 °C y el aire acondicionado en 12 °C
+    Entonces la calefacción queda limitada a 26 °C y el aire acondicionado a 19 °C
+
+  Esquema del escenario: Valores de humedad percibida en interior
+    Cuando creo la estancia "Baño" interior con humedad percibida <humedad>
     Entonces la estancia se guarda con humedad "<humedad>"
 
     Ejemplos:

@@ -6,19 +6,22 @@ public struct DailyWeatherSummary: Sendable, Equatable {
     public let maxTemperatureCelsius: Double
     public let expectedRainMillimetersTomorrow: Double
     public let evapotranspirationMillimeters: Double
+    public let relativeHumidityPercent: Double?
 
     public init(
         temperatureCelsius: Double,
         minTemperatureCelsius: Double? = nil,
         maxTemperatureCelsius: Double? = nil,
         expectedRainMillimetersTomorrow: Double,
-        evapotranspirationMillimeters: Double
+        evapotranspirationMillimeters: Double,
+        relativeHumidityPercent: Double? = nil
     ) {
         self.temperatureCelsius = temperatureCelsius
         self.minTemperatureCelsius = minTemperatureCelsius ?? (temperatureCelsius - 4.0)
         self.maxTemperatureCelsius = maxTemperatureCelsius ?? (temperatureCelsius + 4.0)
         self.expectedRainMillimetersTomorrow = expectedRainMillimetersTomorrow
         self.evapotranspirationMillimeters = evapotranspirationMillimeters
+        self.relativeHumidityPercent = relativeHumidityPercent
     }
 }
 
@@ -33,6 +36,15 @@ public enum CurrentLocationError: Error, Sendable, Equatable {
 
 public protocol CurrentLocationProvider: Sendable {
     func requestApproximateLocation() async throws -> ApproximateLocation
+}
+
+public enum HeadingError: Error, Sendable, Equatable {
+    case unavailable
+    case timedOut
+}
+
+public protocol HeadingProvider: Sendable {
+    func currentHeadingDegrees() async throws -> Double
 }
 
 public struct DailyReminderSettings: Sendable, Equatable, Codable {
@@ -186,11 +198,12 @@ public actor InMemoryGardenRepository: GardenRepository {
             guard destinationRoomID != id else {
                 throw PlantValidationError.cannotMoveToSameRoom
             }
-            guard rooms.contains(where: { $0.id == destinationRoomID }) else {
+            guard let destination = rooms.first(where: { $0.id == destinationRoomID }) else {
                 throw PlantValidationError.roomNotFound
             }
             for index in plants.indices where plants[index].roomID == id {
                 plants[index].roomID = destinationRoomID
+                Self.normalizeMovedPlant(&plants[index], destination: destination)
             }
         }
         rooms.removeAll { $0.id == id }
@@ -222,10 +235,11 @@ public actor InMemoryGardenRepository: GardenRepository {
         guard let index = plants.firstIndex(where: { $0.id == id }) else {
             throw PlantValidationError.plantNotFound
         }
-        guard rooms.contains(where: { $0.id == destinationRoomID }) else {
+        guard let destination = rooms.first(where: { $0.id == destinationRoomID }) else {
             throw PlantValidationError.roomNotFound
         }
         plants[index].roomID = destinationRoomID
+        Self.normalizeMovedPlant(&plants[index], destination: destination)
     }
 
     public func deletePlant(id: UUID) {
@@ -250,6 +264,16 @@ public actor InMemoryGardenRepository: GardenRepository {
             throw DiagnosisValidationError.diagnosisNotFound
         }
         diagnoses[index] = record
+    }
+
+    private static func normalizeMovedPlant(_ plant: inout Plant, destination: Room) {
+        if (destination.placement == .outdoor) != plant.lightExposure.isOutdoor {
+            plant.lightExposure = PlantLightExposure.defaultValue(for: destination.placement)
+        }
+        let validClimate = ClimateExposure.availableOptions(for: destination)
+        if !validClimate.contains(plant.climateExposure) {
+            plant.climateExposure = .away
+        }
     }
 
     private static func normalizedKey(_ text: String) -> String {

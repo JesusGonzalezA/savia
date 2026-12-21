@@ -28,6 +28,9 @@ struct SaviaApp: App {
         let currentLocationProvider: any CurrentLocationProvider = isUITest
             ? FakeCurrentLocationProvider()
             : CoreLocationProvider()
+        let headingProvider: any HeadingProvider = isUITest
+            ? FakeHeadingProvider(degrees: 180.0)
+            : CoreLocationHeadingProvider()
         let secretStore: any SecretStore = isUITest
             ? InMemorySecretStore()
             : KeychainSecretStore()
@@ -49,7 +52,8 @@ struct SaviaApp: App {
                             minTemperatureCelsius: -1,
                             maxTemperatureCelsius: 8,
                             expectedRainMillimetersTomorrow: 0.0,
-                            evapotranspirationMillimeters: 1.0
+                            evapotranspirationMillimeters: 1.0,
+                            relativeHumidityPercent: 55
                         )
                     )
                 }
@@ -59,7 +63,8 @@ struct SaviaApp: App {
                         minTemperatureCelsius: isRainTest ? 8 : 12,
                         maxTemperatureCelsius: isRainTest ? 15 : 22,
                         expectedRainMillimetersTomorrow: isRainTest ? 8.0 : 0.0,
-                        evapotranspirationMillimeters: isRainTest ? 1.8 : 3.0
+                        evapotranspirationMillimeters: isRainTest ? 1.8 : 3.0,
+                        relativeHumidityPercent: isRainTest ? 82 : 52
                     )
                 )
             }
@@ -74,6 +79,7 @@ struct SaviaApp: App {
                 repository: repository,
                 geocoder: geocoder,
                 currentLocationProvider: currentLocationProvider,
+                headingProvider: headingProvider,
                 secretStore: secretStore,
                 plantIdentifier: plantIdentifier,
                 careGuideProvider: careGuideProvider,

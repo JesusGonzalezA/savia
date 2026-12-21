@@ -36,8 +36,11 @@ final class RoomRecord {
     var placementRaw: String
     var lightLevelRaw: String
     var orientationRaw: String
+    var skyObstructionRaw: String?
     var hasAirConditioning: Bool
     var hasHeating: Bool
+    var heatingTemperatureCelsius: Double?
+    var coolingTemperatureCelsius: Double?
     var hasOpenableWindow: Bool
     var perceivedHumidityRaw: String
 
@@ -47,8 +50,11 @@ final class RoomRecord {
         self.placementRaw = room.placement.rawValue
         self.lightLevelRaw = room.lightLevel.rawValue
         self.orientationRaw = room.orientation.rawValue
+        self.skyObstructionRaw = room.skyObstruction.rawValue
         self.hasAirConditioning = room.hasAirConditioning
         self.hasHeating = room.hasHeating
+        self.heatingTemperatureCelsius = room.heatingTemperatureCelsius
+        self.coolingTemperatureCelsius = room.coolingTemperatureCelsius
         self.hasOpenableWindow = room.hasOpenableWindow
         self.perceivedHumidityRaw = room.perceivedHumidity.rawValue
     }
@@ -58,21 +64,30 @@ final class RoomRecord {
         self.placementRaw = room.placement.rawValue
         self.lightLevelRaw = room.lightLevel.rawValue
         self.orientationRaw = room.orientation.rawValue
+        self.skyObstructionRaw = room.skyObstruction.rawValue
         self.hasAirConditioning = room.hasAirConditioning
         self.hasHeating = room.hasHeating
+        self.heatingTemperatureCelsius = room.heatingTemperatureCelsius
+        self.coolingTemperatureCelsius = room.coolingTemperatureCelsius
         self.hasOpenableWindow = room.hasOpenableWindow
         self.perceivedHumidityRaw = room.perceivedHumidity.rawValue
     }
 
     func toDomain() throws -> Room {
-        try Room(
+        let placement = RoomPlacement(rawValue: placementRaw) ?? .indoor
+        let legacyLight = LightLevel(rawValue: lightLevelRaw)
+        let obstruction = skyObstructionRaw.flatMap(SkyObstruction.init(rawValue:))
+            ?? SkyObstruction.inferred(from: legacyLight, placement: placement)
+        return try Room(
             id: id,
             name: name,
-            placement: RoomPlacement(rawValue: placementRaw) ?? .indoor,
-            lightLevel: LightLevel(rawValue: lightLevelRaw) ?? .medium,
+            placement: placement,
             orientation: Orientation(rawValue: orientationRaw) ?? .unknown,
+            skyObstruction: obstruction,
             hasAirConditioning: hasAirConditioning,
             hasHeating: hasHeating,
+            heatingTemperatureCelsius: heatingTemperatureCelsius ?? Room.defaultHeatingTemperatureCelsius,
+            coolingTemperatureCelsius: coolingTemperatureCelsius ?? Room.defaultCoolingTemperatureCelsius,
             hasOpenableWindow: hasOpenableWindow,
             perceivedHumidity: PerceivedHumidity(rawValue: perceivedHumidityRaw) ?? .unspecified
         )
@@ -90,6 +105,9 @@ final class PlantRecord {
     var lastWateredAt: Date?
     var nextWateringDate: Date?
     var customWateringIntervalDays: Int?
+    var lightExposureRaw: String?
+    var lightCalibrationRaw: Int?
+    var climateExposureRaw: String?
 
     init(from plant: Plant) {
         self.id = plant.id
@@ -101,6 +119,9 @@ final class PlantRecord {
         self.lastWateredAt = plant.lastWateredAt
         self.nextWateringDate = plant.nextWateringDate
         self.customWateringIntervalDays = plant.customWateringIntervalDays
+        self.lightExposureRaw = plant.lightExposure.rawValue
+        self.lightCalibrationRaw = plant.lightCalibration.rawValue
+        self.climateExposureRaw = plant.climateExposure.rawValue
     }
 
     func apply(from plant: Plant) {
@@ -112,6 +133,9 @@ final class PlantRecord {
         self.lastWateredAt = plant.lastWateredAt
         self.nextWateringDate = plant.nextWateringDate
         self.customWateringIntervalDays = plant.customWateringIntervalDays
+        self.lightExposureRaw = plant.lightExposure.rawValue
+        self.lightCalibrationRaw = plant.lightCalibration.rawValue
+        self.climateExposureRaw = plant.climateExposure.rawValue
     }
 
     func toDomain() throws -> Plant {
@@ -124,7 +148,10 @@ final class PlantRecord {
             photoData: photoData,
             lastWateredAt: lastWateredAt,
             nextWateringDate: nextWateringDate,
-            customWateringIntervalDays: customWateringIntervalDays
+            customWateringIntervalDays: customWateringIntervalDays,
+            lightExposure: lightExposureRaw.flatMap(PlantLightExposure.init(rawValue:)) ?? .nearWindow,
+            lightCalibration: lightCalibrationRaw.flatMap(LightCalibration.init(rawValue:)) ?? .auto,
+            climateExposure: climateExposureRaw.flatMap(ClimateExposure.init(rawValue:)) ?? .away
         )
     }
 }
@@ -282,11 +309,13 @@ public actor SwiftDataGardenRepository: GardenRepository {
             guard destinationRoomID != id else {
                 throw PlantValidationError.cannotMoveToSameRoom
             }
-            guard allRooms.contains(where: { $0.id == destinationRoomID }) else {
+            guard let destinationRecord = allRooms.first(where: { $0.id == destinationRoomID }) else {
                 throw PlantValidationError.roomNotFound
             }
+            let destinationDomain = try destinationRecord.toDomain()
             for plant in allPlants where plant.roomID == id {
                 plant.roomID = destinationRoomID
+                Self.normalizeMovedPlantRecord(plant, destination: destinationDomain)
             }
         }
 
@@ -330,10 +359,11 @@ public actor SwiftDataGardenRepository: GardenRepository {
             throw PlantValidationError.plantNotFound
         }
         let rooms = try modelContext.fetch(FetchDescriptor<RoomRecord>())
-        guard rooms.contains(where: { $0.id == destinationRoomID }) else {
+        guard let destinationRecord = rooms.first(where: { $0.id == destinationRoomID }) else {
             throw PlantValidationError.roomNotFound
         }
         record.roomID = destinationRoomID
+        Self.normalizeMovedPlantRecord(record, destination: try destinationRecord.toDomain())
         try modelContext.save()
     }
 
@@ -372,6 +402,17 @@ public actor SwiftDataGardenRepository: GardenRepository {
         }
         try existing.apply(from: record)
         try modelContext.save()
+    }
+
+    private static func normalizeMovedPlantRecord(_ record: PlantRecord, destination: Room) {
+        let currentExposure = record.lightExposureRaw.flatMap(PlantLightExposure.init(rawValue:)) ?? .nearWindow
+        if (destination.placement == .outdoor) != currentExposure.isOutdoor {
+            record.lightExposureRaw = PlantLightExposure.defaultValue(for: destination.placement).rawValue
+        }
+        let currentClimate = record.climateExposureRaw.flatMap(ClimateExposure.init(rawValue:)) ?? .away
+        if !ClimateExposure.availableOptions(for: destination).contains(currentClimate) {
+            record.climateExposureRaw = ClimateExposure.away.rawValue
+        }
     }
 
     private static func normalizedKey(_ text: String) -> String {

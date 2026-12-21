@@ -10,14 +10,18 @@ struct RoomFormSheet: View {
 
     @State private var name: String
     @State private var placement: RoomPlacement
-    @State private var lightLevel: LightLevel
+    @State private var skyObstruction: SkyObstruction
     @State private var orientation: Orientation
+    @State private var measuredHeadingDegrees: Double?
+    @State private var isMeasuringCompass = false
+    @State private var compassMessage: String?
     @State private var hasHeating: Bool
+    @State private var heatingTemperature: Double
     @State private var hasAirConditioning: Bool
+    @State private var coolingTemperature: Double
     @State private var hasOpenableWindow: Bool
     @State private var perceivedHumidity: PerceivedHumidity
     @State private var errorMessage: String?
-
     @State private var showingDeleteDialog = false
 
     init(store: GardenStore, existingRoom: Room?) {
@@ -25,10 +29,12 @@ struct RoomFormSheet: View {
         self.existingRoom = existingRoom
         _name = State(initialValue: existingRoom?.name ?? "")
         _placement = State(initialValue: existingRoom?.placement ?? .indoor)
-        _lightLevel = State(initialValue: existingRoom?.lightLevel ?? .medium)
+        _skyObstruction = State(initialValue: existingRoom?.skyObstruction ?? .streetOrBuildings)
         _orientation = State(initialValue: existingRoom?.orientation ?? .unknown)
         _hasHeating = State(initialValue: existingRoom?.hasHeating ?? false)
+        _heatingTemperature = State(initialValue: existingRoom?.heatingTemperatureCelsius ?? Room.defaultHeatingTemperatureCelsius)
         _hasAirConditioning = State(initialValue: existingRoom?.hasAirConditioning ?? false)
+        _coolingTemperature = State(initialValue: existingRoom?.coolingTemperatureCelsius ?? Room.defaultCoolingTemperatureCelsius)
         _hasOpenableWindow = State(initialValue: existingRoom?.hasOpenableWindow ?? false)
         _perceivedHumidity = State(initialValue: existingRoom?.perceivedHumidity ?? .unspecified)
     }
@@ -37,171 +43,59 @@ struct RoomFormSheet: View {
         NavigationStack {
             VStack(spacing: 0) {
                 ScrollView {
-                VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
-                    if let errorMessage {
-                        SaviaBanner(
-                            variant: .danger,
-                            title: "Revisa los datos",
-                            message: errorMessage
-                        )
-                    }
-
-                    VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                        Text("Nombre de la estancia")
-                            .font(SaviaTypography.bodyStrong)
-                            .foregroundStyle(SaviaColor.text)
-                        TextField("Por ejemplo, Salón o Terraza", text: $name)
-                            .font(SaviaTypography.body)
-                            .submitLabel(.done)
-                            .padding(SaviaSpacing.md)
-                            .frame(minHeight: SaviaTouchTarget.minSize)
-                            .background(
-                                SaviaColor.surface,
-                                in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                    VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                        if let errorMessage {
+                            SaviaBanner(
+                                variant: .danger,
+                                title: "Revisa los datos",
+                                message: errorMessage
                             )
-                            .overlay {
-                                RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
-                                    .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
-                            }
-                            .accessibilityLabel("Nombre de la estancia")
-                    }
-
-                    VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                        Text("¿Es interior o exterior?")
-                            .font(SaviaTypography.bodyStrong)
-                            .foregroundStyle(SaviaColor.text)
-                        HStack(spacing: SaviaSpacing.sm) {
-                            ForEach(RoomPlacement.allCases, id: \.self) { option in
-                                SaviaChip(
-                                    option.displayName,
-                                    icon: option == .outdoor ? "sun.max" : "house",
-                                    isSelected: placement == option
-                                ) {
-                                    placement = option
-                                }
-                            }
                         }
-                    }
 
-                    VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                        Text("Nivel de luz")
-                            .font(SaviaTypography.bodyStrong)
-                            .foregroundStyle(SaviaColor.text)
-
-                        ForEach(LightLevel.allCases, id: \.self) { level in
-                            Button {
-                                lightLevel = level
-                            } label: {
-                                SaviaCard(isSelected: lightLevel == level, isCompact: true) {
-                                    VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
-                                        HStack {
-                                            Text(level.shortName)
-                                                .font(SaviaTypography.bodyStrong)
-                                                .foregroundStyle(SaviaColor.text)
-                                            Spacer()
-                                            if lightLevel == level {
-                                                Image(systemName: "checkmark.circle.fill")
-                                                    .foregroundStyle(SaviaColor.primary)
-                                                    .accessibilityHidden(true)
-                                            }
-                                        }
-                                        Text(level.helpExplanation)
-                                            .font(SaviaTypography.subhead)
-                                            .foregroundStyle(SaviaColor.textMuted)
-                                    }
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(lightLevel == level ? [.isSelected] : [])
-                            .accessibilityLabel("Nivel de luz: \(level.shortName). \(level.helpExplanation)")
+                        nameSection
+                        placementSection
+                        orientationSection
+                        skyObstructionSection
+                        if placement == .indoor {
+                            indoorClimateSection
+                            indoorHumiditySection
+                        } else {
+                            SaviaBanner(
+                                variant: .info,
+                                title: "Humedad y clima automáticos",
+                                message: "En estancias exteriores usamos la humedad, temperatura y lluvia del tiempo de tu zona.",
+                                icon: "cloud.sun"
+                            )
                         }
-                    }
 
-                    VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                        Text("Orientación")
-                            .font(SaviaTypography.bodyStrong)
-                            .foregroundStyle(SaviaColor.text)
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: SaviaSpacing.xs) {
-                                ForEach(Orientation.allCases, id: \.self) { option in
-                                    SaviaChip(
-                                        option.displayName,
-                                        icon: "safari",
-                                        isSelected: orientation == option
-                                    ) {
-                                        orientation = option
-                                    }
-                                    .accessibilityLabel("Orientación: \(option.displayName)")
-                                }
+                        if existingRoom != nil {
+                            SaviaButton(
+                                "Borrar estancia",
+                                variant: .destructive,
+                                icon: "trash",
+                                fullWidth: true
+                            ) {
+                                showingDeleteDialog = true
                             }
                         }
                     }
-
-                    if placement == .indoor {
-                        VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                            Text("Ambiente interior")
-                                .font(SaviaTypography.bodyStrong)
-                                .foregroundStyle(SaviaColor.text)
-
-                            SaviaCard(isCompact: true) {
-                                VStack(spacing: SaviaSpacing.xs) {
-                                    SaviaToggle("Calefacción", isOn: $hasHeating)
-                                    SaviaToggle("Aire acondicionado", isOn: $hasAirConditioning)
-                                    SaviaToggle("Ventana que se puede abrir", isOn: $hasOpenableWindow)
-                                }
-                            }
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                        Text("Humedad percibida (opcional)")
-                            .font(SaviaTypography.bodyStrong)
-                            .foregroundStyle(SaviaColor.text)
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: SaviaSpacing.xs) {
-                                ForEach(PerceivedHumidity.allCases, id: \.self) { option in
-                                    SaviaChip(
-                                        option.displayName,
-                                        icon: "humidity",
-                                        isSelected: perceivedHumidity == option
-                                    ) {
-                                        perceivedHumidity = option
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if existingRoom != nil {
-                        SaviaButton(
-                            "Borrar estancia",
-                            variant: .destructive,
-                            icon: "trash",
-                            fullWidth: true
-                        ) {
-                            showingDeleteDialog = true
-                        }
-                    }
+                    .padding(SaviaSpacing.lg)
                 }
-                .padding(SaviaSpacing.lg)
-            }
-            .scrollDismissesKeyboard(.interactively)
+                .scrollDismissesKeyboard(.interactively)
 
-            VStack(spacing: 0) {
-                Divider()
-                SaviaButton(
-                    existingRoom == nil ? "Guardar estancia" : "Guardar cambios",
-                    icon: "checkmark",
-                    fullWidth: true
-                ) {
-                    Task { await saveRoom() }
+                VStack(spacing: 0) {
+                    Divider()
+                    SaviaButton(
+                        existingRoom == nil ? "Guardar estancia" : "Guardar cambios",
+                        icon: "checkmark",
+                        fullWidth: true
+                    ) {
+                        Task { await saveRoom() }
+                    }
+                    .padding(.horizontal, SaviaSpacing.lg)
+                    .padding(.vertical, SaviaSpacing.sm)
                 }
-                .padding(.horizontal, SaviaSpacing.lg)
-                .padding(.vertical, SaviaSpacing.sm)
-            }
-            .background(SaviaColor.bg)
+                .background(SaviaColor.bg)
             }
             .background(SaviaColor.bg)
             .navigationTitle(existingRoom == nil ? "Añadir estancia" : "Editar estancia")
@@ -240,6 +134,286 @@ struct RoomFormSheet: View {
         }
     }
 
+    private var nameSection: some View {
+        VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+            Text("Nombre de la estancia")
+                .font(SaviaTypography.bodyStrong)
+                .foregroundStyle(SaviaColor.text)
+            TextField("Por ejemplo, Salón o Terraza", text: $name)
+                .font(SaviaTypography.body)
+                .submitLabel(.done)
+                .padding(SaviaSpacing.md)
+                .frame(minHeight: SaviaTouchTarget.minSize)
+                .background(
+                    SaviaColor.surface,
+                    in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                        .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+                }
+                .accessibilityLabel("Nombre de la estancia")
+        }
+    }
+
+    private var placementSection: some View {
+        VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+            Text("¿Es interior o exterior?")
+                .font(SaviaTypography.bodyStrong)
+                .foregroundStyle(SaviaColor.text)
+            HStack(spacing: SaviaSpacing.sm) {
+                ForEach(RoomPlacement.allCases, id: \.self) { option in
+                    SaviaChip(
+                        option.displayName,
+                        icon: option == .outdoor ? "sun.max" : "house",
+                        isSelected: placement == option
+                    ) {
+                        placement = option
+                        if existingRoom == nil && option == .outdoor {
+                            skyObstruction = .openSky
+                        }
+                        if option == .outdoor {
+                            perceivedHumidity = .unspecified
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var orientationSection: some View {
+        VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+            Text("Orientación")
+                .font(SaviaTypography.bodyStrong)
+                .foregroundStyle(SaviaColor.text)
+
+            Text("Ponte mirando hacia la ventana o hacia afuera y pulsa el botón para detectar la orientación con la brújula.")
+                .font(SaviaTypography.subhead)
+                .foregroundStyle(SaviaColor.textMuted)
+
+            SaviaButton(
+                isMeasuringCompass ? "Midiendo..." : "Medir con la brújula",
+                variant: .secondary,
+                icon: "location.north.circle",
+                fullWidth: true
+            ) {
+                Task { await measureCompass() }
+            }
+            .disabled(isMeasuringCompass)
+
+            if let compassMessage {
+                SaviaBanner(
+                    variant: measuredHeadingDegrees == nil ? .warning : .tip,
+                    title: measuredHeadingDegrees == nil ? "Brújula" : "Orientación detectada",
+                    message: compassMessage,
+                    icon: "safari"
+                )
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: SaviaSpacing.xs) {
+                    ForEach(Orientation.allCases, id: \.self) { option in
+                        SaviaChip(
+                            option.displayName,
+                            icon: "safari",
+                            isSelected: orientation == option
+                        ) {
+                            orientation = option
+                        }
+                        .accessibilityLabel("Orientación: \(option.displayName)")
+                    }
+                }
+            }
+        }
+    }
+
+    private var skyObstructionSection: some View {
+        VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+            Text("Despeje del cielo")
+                .font(SaviaTypography.bodyStrong)
+                .foregroundStyle(SaviaColor.text)
+
+            Text("Calculamos la luz automáticamente según tu ubicación, la orientación y la época del año.")
+                .font(SaviaTypography.subhead)
+                .foregroundStyle(SaviaColor.textMuted)
+
+            ForEach(SkyObstruction.allCases, id: \.self) { option in
+                Button {
+                    skyObstruction = option
+                } label: {
+                    SaviaCard(isSelected: skyObstruction == option, isCompact: true) {
+                        VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                            HStack {
+                                Text(option.displayName)
+                                    .font(SaviaTypography.bodyStrong)
+                                    .foregroundStyle(SaviaColor.text)
+                                Spacer()
+                                if skyObstruction == option {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(SaviaColor.primary)
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                            Text(option.helpExplanation)
+                                .font(SaviaTypography.subhead)
+                                .foregroundStyle(SaviaColor.textMuted)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Despeje del cielo: \(option.displayName). \(option.helpExplanation)")
+                    .accessibilityAddTraits(skyObstruction == option ? [.isSelected] : [])
+                }
+                .buttonStyle(.plain)
+            }
+
+            if let previewLight = estimatedBaselineLight {
+                SaviaBadge(
+                    "Luz estimada ahora: \(previewLight.displayName)",
+                    tone: .primary,
+                    icon: "sun.max"
+                )
+            }
+        }
+    }
+
+    private var indoorClimateSection: some View {
+        VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+            Text("Ambiente interior")
+                .font(SaviaTypography.bodyStrong)
+                .foregroundStyle(SaviaColor.text)
+
+            Text("La calefacción solo cuenta si la máxima exterior baja de 16 °C y el aire si supera los 27 °C.")
+                .font(SaviaTypography.subhead)
+                .foregroundStyle(SaviaColor.textMuted)
+
+            SaviaCard(isCompact: true) {
+                VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                    SaviaToggle("Calefacción", isOn: $hasHeating)
+                    if hasHeating {
+                        temperatureRow(
+                            label: "Temperatura calefacción",
+                            value: $heatingTemperature,
+                            range: Room.minHeatingTemperatureCelsius...Room.maxHeatingTemperatureCelsius,
+                            decreaseLabel: "Bajar temperatura de calefacción",
+                            increaseLabel: "Subir temperatura de calefacción"
+                        )
+                    }
+
+                    Divider()
+
+                    SaviaToggle("Aire acondicionado", isOn: $hasAirConditioning)
+                    if hasAirConditioning {
+                        temperatureRow(
+                            label: "Temperatura aire",
+                            value: $coolingTemperature,
+                            range: Room.minCoolingTemperatureCelsius...Room.maxCoolingTemperatureCelsius,
+                            decreaseLabel: "Bajar temperatura de aire acondicionado",
+                            increaseLabel: "Subir temperatura de aire acondicionado"
+                        )
+                    }
+
+                    Divider()
+
+                    SaviaToggle("Ventana que se puede abrir", isOn: $hasOpenableWindow)
+                }
+            }
+        }
+    }
+
+    private func temperatureRow(
+        label: String,
+        value: Binding<Double>,
+        range: ClosedRange<Double>,
+        decreaseLabel: String,
+        increaseLabel: String
+    ) -> some View {
+        HStack(spacing: SaviaSpacing.sm) {
+            Text(label)
+                .font(SaviaTypography.subhead)
+                .foregroundStyle(SaviaColor.textMuted)
+            Spacer()
+            Button {
+                value.wrappedValue = max(range.lowerBound, value.wrappedValue - 1)
+            } label: {
+                Image(systemName: "minus")
+                    .font(SaviaTypography.bodyStrong)
+                    .foregroundStyle(SaviaColor.text)
+                    .frame(width: SaviaTouchTarget.minSize, height: SaviaTouchTarget.minSize)
+                    .background(SaviaColor.surfaceSubtle, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(decreaseLabel)
+
+            Text("\(Int(value.wrappedValue.rounded())) °C")
+                .font(SaviaTypography.bodyStrong)
+                .foregroundStyle(SaviaColor.text)
+                .monospacedDigit()
+                .frame(minWidth: 48)
+                .accessibilityLabel("\(label): \(Int(value.wrappedValue.rounded())) grados")
+
+            Button {
+                value.wrappedValue = min(range.upperBound, value.wrappedValue + 1)
+            } label: {
+                Image(systemName: "plus")
+                    .font(SaviaTypography.bodyStrong)
+                    .foregroundStyle(SaviaColor.text)
+                    .frame(width: SaviaTouchTarget.minSize, height: SaviaTouchTarget.minSize)
+                    .background(SaviaColor.surfaceSubtle, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(increaseLabel)
+        }
+    }
+
+    private var indoorHumiditySection: some View {
+        VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+            Text("Humedad percibida (opcional)")
+                .font(SaviaTypography.bodyStrong)
+                .foregroundStyle(SaviaColor.text)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: SaviaSpacing.xs) {
+                    ForEach(PerceivedHumidity.allCases, id: \.self) { option in
+                        SaviaChip(
+                            option.displayName,
+                            icon: "humidity",
+                            isSelected: perceivedHumidity == option
+                        ) {
+                            perceivedHumidity = option
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var estimatedBaselineLight: LightLevel? {
+        guard let previewRoom = try? Room(
+            name: "Vista previa",
+            placement: placement,
+            orientation: orientation,
+            skyObstruction: skyObstruction
+        ) else { return nil }
+        return store.baselineLight(for: previewRoom)
+    }
+
+    private func measureCompass() async {
+        isMeasuringCompass = true
+        defer { isMeasuringCompass = false }
+        compassMessage = nil
+        measuredHeadingDegrees = nil
+        do {
+            let degrees = try await store.measureCompassHeading()
+            let detected = Orientation.fromHeadingDegrees(degrees)
+            measuredHeadingDegrees = degrees
+            orientation = detected
+            compassMessage = "\(detected.displayName) (\(Int(degrees.rounded()))°)"
+        } catch {
+            compassMessage = GardenStore.userMessage(for: error)
+        }
+    }
+
     private var deleteDialogTitle: String {
         guard let existingRoom else { return "Borrar estancia" }
         return "¿Borrar \(existingRoom.name)?"
@@ -262,12 +436,14 @@ struct RoomFormSheet: View {
                 id: existingRoom?.id ?? UUID(),
                 name: name,
                 placement: placement,
-                lightLevel: lightLevel,
                 orientation: orientation,
+                skyObstruction: skyObstruction,
                 hasAirConditioning: placement == .outdoor ? false : hasAirConditioning,
                 hasHeating: placement == .outdoor ? false : hasHeating,
+                heatingTemperatureCelsius: heatingTemperature,
+                coolingTemperatureCelsius: coolingTemperature,
                 hasOpenableWindow: placement == .outdoor ? false : hasOpenableWindow,
-                perceivedHumidity: perceivedHumidity
+                perceivedHumidity: placement == .outdoor ? .unspecified : perceivedHumidity
             )
             if existingRoom == nil {
                 try await store.addRoom(room)

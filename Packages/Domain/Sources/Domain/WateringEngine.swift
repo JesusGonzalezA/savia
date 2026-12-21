@@ -7,6 +7,12 @@ public enum Season: String, Sendable, Equatable, Codable {
     case winter
 }
 
+public enum ActiveClimateMode: Sendable, Equatable {
+    case none
+    case heating(targetCelsius: Double)
+    case cooling(targetCelsius: Double)
+}
+
 public struct WateringProfile: Sendable, Equatable, Codable {
     public let baseIntervalDays: Int
     public let baseAmountMilliliters: Int
@@ -114,24 +120,57 @@ public struct WateringRecommendation: Sendable, Equatable {
 
 /// Motor puro de cálculo de riego (@REQ-100, @REQ-101).
 public enum WateringEngine {
-    /// Lluvia mínima (mm en 24h) para considerar que riega de forma suficiente una planta de exterior.
+    /// Lluvia mínima (mm en 24h) para considerar que riega de forma suficiente una planta de exterior expuesta.
     public static let sufficientRainMillimeters: Double = 5.0
+    public static let heatingOutdoorThresholdCelsius: Double = 16.0
+    public static let coolingOutdoorThresholdCelsius: Double = 27.0
+
+    public static func activeClimateMode(
+        for room: Room,
+        maxOutdoorTemperatureCelsius: Double
+    ) -> ActiveClimateMode {
+        guard room.placement == .indoor else { return .none }
+        if room.hasHeating && maxOutdoorTemperatureCelsius < heatingOutdoorThresholdCelsius {
+            return .heating(targetCelsius: room.heatingTemperatureCelsius)
+        }
+        if room.hasAirConditioning && maxOutdoorTemperatureCelsius > coolingOutdoorThresholdCelsius {
+            return .cooling(targetCelsius: room.coolingTemperatureCelsius)
+        }
+        return .none
+    }
+
+    public static func activeClimateMode(
+        for room: Room,
+        weather: DailyWeatherSummary
+    ) -> ActiveClimateMode {
+        activeClimateMode(for: room, maxOutdoorTemperatureCelsius: weather.maxTemperatureCelsius)
+    }
 
     public static func calculate(
         profile: WateringProfile,
         room: Room,
+        plant: Plant? = nil,
+        effectiveLight: LightLevel? = nil,
         season: Season,
         weather: DailyWeatherSummary
     ) -> WateringRecommendation {
         var interval = Double(profile.baseIntervalDays)
         var amount = Double(profile.baseAmountMilliliters)
 
-        // 1. Estancia: exterior y mayor luz aceleran la evaporación.
+        let resolvedLight = effectiveLight ?? LightCalculator.effectiveLightLevel(
+            latitude: 40.42,
+            month: monthForSeason(season),
+            room: room,
+            plantExposure: plant?.lightExposure,
+            calibration: plant?.lightCalibration ?? .auto
+        )
+
+        // 1. Estancia: exterior y mayor luz calculada aceleran la evaporación.
         if room.placement == .outdoor {
             interval *= 0.80
             amount *= 1.15
         }
-        switch room.lightLevel {
+        switch resolvedLight {
         case .low:
             interval *= 1.15
             amount *= 0.90
@@ -145,14 +184,40 @@ public enum WateringEngine {
             amount *= 1.15
         }
 
-        // 2. Climatización interior: calefacción en invierno o aire acondicionado en verano resecan el aire.
-        if room.placement == .indoor {
-            if (season == .winter && room.hasHeating) || (season == .summer && room.hasAirConditioning) {
+        // 2. Climatización interior activa según temperatura exterior, temperatura objetivo y proximidad directa.
+        switch activeClimateMode(for: room, weather: weather) {
+        case .heating(let target):
+            interval *= max(0.75, 0.88 - max(0.0, target - 20.0) * 0.015)
+            if plant?.climateExposure == .nearHeating {
                 interval *= 0.85
+            }
+        case .cooling(let target):
+            interval *= max(0.75, 0.88 - max(0.0, 25.0 - target) * 0.015)
+            if plant?.climateExposure == .underAC {
+                interval *= 0.85
+            }
+        case .none:
+            break
+        }
+
+        // 3. Humedad: exterior desde Open-Meteo; interior desde percepción manual opcional.
+        if room.placement == .outdoor {
+            if let rh = weather.relativeHumidityPercent {
+                if rh < 35.0 {
+                    interval *= 0.92
+                } else if rh > 80.0 {
+                    interval *= 1.08
+                }
+            }
+        } else {
+            switch room.perceivedHumidity {
+            case .dry: interval *= 0.92
+            case .humid: interval *= 1.08
+            case .normal, .unspecified: break
             }
         }
 
-        // 3. Evapotranspiración (ET₀) y estación (afecta sobre todo a exterior, y parcialmente a interior).
+        // 4. Evapotranspiración (ET₀) (afecta sobre todo a exterior, y parcialmente a interior).
         let et0 = weather.evapotranspirationMillimeters
         let etFactor = room.placement == .outdoor ? 1.0 : 0.35
         if et0 >= 5.0 {
@@ -166,8 +231,9 @@ public enum WateringEngine {
         let finalInterval = max(1, Int(interval.rounded()))
         let finalAmount = max(20, Int((amount / 10.0).rounded()) * 10)
 
-        // 4. Posponer por lluvia solo en exterior si supera el umbral mínimo (@REQ-101).
-        if room.placement == .outdoor && weather.expectedRainMillimetersTomorrow >= sufficientRainMillimeters {
+        // 5. Posponer por lluvia solo en exterior si realmente le llega la lluvia (@REQ-101).
+        let receivesRain = plant?.lightExposure.receivesRain ?? true
+        if room.placement == .outdoor && receivesRain && weather.expectedRainMillimetersTomorrow >= sufficientRainMillimeters {
             let extraDays = weather.expectedRainMillimetersTomorrow >= 15.0 ? 3 : 2
             return WateringRecommendation(
                 intervalDays: finalInterval,
@@ -194,14 +260,10 @@ public enum WateringEngine {
 
     public static func currentSeason(
         for date: Date,
+        latitude: Double = 40.42,
         calendar: Calendar = Calendar(identifier: .gregorian)
     ) -> Season {
-        switch calendar.component(.month, from: date) {
-        case 3...5: .spring
-        case 6...8: .summer
-        case 9...11: .autumn
-        default: .winter
-        }
+        LightCalculator.season(forMonth: calendar.component(.month, from: date), latitude: latitude)
     }
 
     /// Calcula el plan de riego para hoy separando tareas pendientes de las pospuestas por lluvia (@REQ-102).
@@ -210,11 +272,13 @@ public enum WateringEngine {
         rooms: [Room],
         weather: DailyWeatherSummary,
         now: Date,
+        latitude: Double = 40.42,
         calendar: Calendar = Calendar(identifier: .gregorian)
     ) -> TodayWateringPlan {
         let roomsByID = Dictionary(uniqueKeysWithValues: rooms.map { ($0.id, $0) })
         let displayNames = PlantCatalog.displayNames(for: plants)
-        let season = currentSeason(for: now, calendar: calendar)
+        let month = calendar.component(.month, from: now)
+        let season = LightCalculator.season(forMonth: month, latitude: latitude)
         let startOfToday = calendar.startOfDay(for: now)
 
         var dueToday: [WateringTask] = []
@@ -224,9 +288,18 @@ public enum WateringEngine {
         for plant in plants {
             guard let room = roomsByID[plant.roomID] else { continue }
             let profile = WateringProfile.forSpecies(plant.species.scientificName)
+            let effectiveLight = LightCalculator.effectiveLightLevel(
+                latitude: latitude,
+                month: month,
+                room: room,
+                plantExposure: plant.lightExposure,
+                calibration: plant.lightCalibration
+            )
             let baseRecommendation = calculate(
                 profile: profile,
                 room: room,
+                plant: plant,
+                effectiveLight: effectiveLight,
                 season: season,
                 weather: weather
             )
@@ -269,5 +342,14 @@ public enum WateringEngine {
             postponedByRain: postponedByRain,
             nextUpcomingDate: nextUpcomingDate
         )
+    }
+
+    private static func monthForSeason(_ season: Season) -> Int {
+        switch season {
+        case .spring: 4
+        case .summer: 7
+        case .autumn: 10
+        case .winter: 1
+        }
     }
 }

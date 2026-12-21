@@ -27,6 +27,7 @@ public final class GardenStore {
     private let repository: any GardenRepository
     private let geocoder: any LocationGeocoder
     private let currentLocationProvider: any CurrentLocationProvider
+    private let headingProvider: any HeadingProvider
     private let secretStore: any SecretStore
     private let plantIdentifier: any PlantIdentifier
     private let careGuideProvider: any CareGuideProvider
@@ -40,6 +41,7 @@ public final class GardenStore {
         repository: any GardenRepository,
         geocoder: any LocationGeocoder,
         currentLocationProvider: any CurrentLocationProvider,
+        headingProvider: any HeadingProvider = FakeHeadingProvider(),
         secretStore: any SecretStore,
         plantIdentifier: any PlantIdentifier,
         careGuideProvider: any CareGuideProvider,
@@ -53,6 +55,7 @@ public final class GardenStore {
         self.repository = repository
         self.geocoder = geocoder
         self.currentLocationProvider = currentLocationProvider
+        self.headingProvider = headingProvider
         self.secretStore = secretStore
         self.plantIdentifier = plantIdentifier
         self.careGuideProvider = careGuideProvider
@@ -99,11 +102,17 @@ public final class GardenStore {
         }
         weather = resolvedWeather
 
+        let calendar = Calendar(identifier: .gregorian)
+        let currentMonth = calendar.component(.month, from: now)
+        let latitude = house.location.latitude
+
         let plan = WateringEngine.planForToday(
             plants: plants,
             rooms: rooms,
             weather: resolvedWeather,
-            now: now
+            now: now,
+            latitude: latitude,
+            calendar: calendar
         )
         todayPlan = plan
 
@@ -122,7 +131,9 @@ public final class GardenStore {
         relocationAdvice = EnvironmentAdvisor.relocationAdvice(
             rooms: rooms,
             plants: plants,
-            needsByPlantID: needsByPlantID
+            needsByPlantID: needsByPlantID,
+            latitude: latitude,
+            month: currentMonth
         )
 
         await notificationScheduler.syncPendingCount(plan.dueToday.count)
@@ -132,12 +143,55 @@ public final class GardenStore {
         try await currentLocationProvider.requestApproximateLocation()
     }
 
+    public func measureCompassHeading() async throws -> Double {
+        try await headingProvider.currentHeadingDegrees()
+    }
+
+    public func baselineLight(for room: Room, now: Date = .now) -> LightLevel {
+        let month = Calendar(identifier: .gregorian).component(.month, from: now)
+        let latitude = house?.location.latitude ?? 40.42
+        return LightCalculator.roomBaselineLight(room: room, latitude: latitude, month: month)
+    }
+
+    public func effectiveLight(
+        for plant: Plant,
+        in room: Room,
+        now: Date = .now
+    ) -> LightLevel {
+        let latitude = house?.location.latitude ?? 40.42
+        return LightCalculator.effectiveLightLevel(
+            latitude: latitude,
+            date: now,
+            room: room,
+            plant: plant
+        )
+    }
+
+    public func effectiveLightPreview(
+        room: Room,
+        exposure: PlantLightExposure,
+        calibration: LightCalibration,
+        now: Date = .now
+    ) -> LightLevel {
+        let month = Calendar(identifier: .gregorian).component(.month, from: now)
+        let latitude = house?.location.latitude ?? 40.42
+        return LightCalculator.effectiveLightLevel(
+            latitude: latitude,
+            month: month,
+            room: room,
+            plantExposure: exposure,
+            calibration: calibration
+        )
+    }
+
     public func relocationAdvice(for plantID: UUID) -> EnvironmentAdvice? {
         relocationAdvice.first { $0.plantID == plantID }
     }
 
-    public func relocationWarning(for plant: Plant, movingTo room: Room) -> EnvironmentAdvice? {
-        EnvironmentAdvisor.relocationWarning(for: plant, movingTo: room)
+    public func relocationWarning(for plant: Plant, movingTo room: Room, now: Date = .now) -> EnvironmentAdvice? {
+        let month = Calendar(identifier: .gregorian).component(.month, from: now)
+        let latitude = house?.location.latitude ?? 40.42
+        return EnvironmentAdvisor.relocationWarning(for: plant, movingTo: room, latitude: latitude, month: month)
     }
 
     public func exportBackupJSON() throws -> String {
@@ -272,10 +326,21 @@ public final class GardenStore {
             evapotranspirationMillimeters: 2.5
         )
         let profile = WateringProfile.forSpecies(plant.species.scientificName)
-        let season = WateringEngine.currentSeason(for: now)
+        let latitude = house?.location.latitude ?? 40.42
+        let month = Calendar(identifier: .gregorian).component(.month, from: now)
+        let season = LightCalculator.season(forMonth: month, latitude: latitude)
+        let effectiveLight = LightCalculator.effectiveLightLevel(
+            latitude: latitude,
+            month: month,
+            room: room,
+            plantExposure: plant.lightExposure,
+            calibration: plant.lightCalibration
+        )
         let rec = WateringEngine.calculate(
             profile: profile,
             room: room,
+            plant: plant,
+            effectiveLight: effectiveLight,
             season: season,
             weather: currentWeather
         )
@@ -368,13 +433,27 @@ public final class GardenStore {
         species: Species,
         nickname: String?,
         roomID: UUID,
-        photoData: Data?
+        photoData: Data?,
+        lightExposure: PlantLightExposure? = nil,
+        lightCalibration: LightCalibration = .auto,
+        climateExposure: ClimateExposure = .away
     ) async throws {
+        let targetRoom = room(for: roomID)
+        let resolvedExposure = lightExposure ?? PlantLightExposure.defaultValue(for: targetRoom?.placement ?? .indoor)
+        let resolvedClimate: ClimateExposure = {
+            guard let targetRoom, ClimateExposure.availableOptions(for: targetRoom).contains(climateExposure) else {
+                return .away
+            }
+            return climateExposure
+        }()
         let plant = try Plant(
             species: species,
             nickname: nickname,
             roomID: roomID,
-            photoData: photoData
+            photoData: photoData,
+            lightExposure: resolvedExposure,
+            lightCalibration: lightCalibration,
+            climateExposure: resolvedClimate
         )
         try await repository.addPlant(plant)
         await load()
@@ -488,6 +567,12 @@ public final class GardenStore {
             return switch currentLocError {
             case .permissionDenied: "Activa el permiso de ubicación en los Ajustes del iPhone o escribe tu ciudad a mano"
             case .unavailable: "No pudimos obtener tu ubicación ahora mismo. Prueba a escribir tu ciudad"
+            }
+        }
+        if let headingError = error as? HeadingError {
+            return switch headingError {
+            case .unavailable: "La brújula no está disponible en este dispositivo. Elige la orientación a mano"
+            case .timedOut: "No pudimos leer la brújula a tiempo. Inténtalo de nuevo o elige la orientación a mano"
             }
         }
         if let secretError = error as? SecretStoreError {

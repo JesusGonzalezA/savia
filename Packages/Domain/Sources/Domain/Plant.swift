@@ -15,6 +15,103 @@ public struct Species: Sendable, Equatable, Hashable, Codable {
     }
 }
 
+public enum PlantLightExposure: String, Sendable, Equatable, Codable, CaseIterable {
+    // Interior
+    case windowSill
+    case nearWindow
+    case farFromWindow
+    // Exterior
+    case outdoorFullSky
+    case outdoorCovered
+    case outdoorShade
+
+    public var displayName: String {
+        switch self {
+        case .windowSill: "Pegada a la ventana"
+        case .nearWindow: "Cerca de la ventana (1–2 m)"
+        case .farFromWindow: "Al fondo (>3 m)"
+        case .outdoorFullSky: "Al descubierto"
+        case .outdoorCovered: "Bajo techo o pérgola"
+        case .outdoorShade: "Sombra fija"
+        }
+    }
+
+    public var shortName: String {
+        switch self {
+        case .windowSill: "Ventana"
+        case .nearWindow: "Cerca (1–2 m)"
+        case .farFromWindow: "Al fondo"
+        case .outdoorFullSky: "Al descubierto"
+        case .outdoorCovered: "Bajo techo"
+        case .outdoorShade: "Sombra fija"
+        }
+    }
+
+    public var isOutdoor: Bool {
+        switch self {
+        case .outdoorFullSky, .outdoorCovered, .outdoorShade: true
+        case .windowSill, .nearWindow, .farFromWindow: false
+        }
+    }
+
+    public var receivesRain: Bool {
+        switch self {
+        case .outdoorFullSky, .outdoorShade: true
+        case .outdoorCovered, .windowSill, .nearWindow, .farFromWindow: false
+        }
+    }
+
+    public static func options(for placement: RoomPlacement) -> [PlantLightExposure] {
+        switch placement {
+        case .indoor: [.windowSill, .nearWindow, .farFromWindow]
+        case .outdoor: [.outdoorFullSky, .outdoorCovered, .outdoorShade]
+        }
+    }
+
+    public static func defaultValue(for placement: RoomPlacement) -> PlantLightExposure {
+        switch placement {
+        case .indoor: .nearWindow
+        case .outdoor: .outdoorFullSky
+        }
+    }
+}
+
+public enum LightCalibration: Int, Sendable, Equatable, Codable, CaseIterable {
+    case darker = -1
+    case auto = 0
+    case brighter = 1
+
+    public var displayName: String {
+        switch self {
+        case .darker: "Más oscura"
+        case .auto: "Automática"
+        case .brighter: "Más luminosa"
+        }
+    }
+}
+
+public enum ClimateExposure: String, Sendable, Equatable, Codable, CaseIterable {
+    case away
+    case nearHeating
+    case underAC
+
+    public var displayName: String {
+        switch self {
+        case .away: "Alejada"
+        case .nearHeating: "Junto a calefacción"
+        case .underAC: "Bajo el aire acondicionado"
+        }
+    }
+
+    public static func availableOptions(for room: Room) -> [ClimateExposure] {
+        var options: [ClimateExposure] = [.away]
+        guard room.placement == .indoor else { return options }
+        if room.hasHeating { options.append(.nearHeating) }
+        if room.hasAirConditioning { options.append(.underAC) }
+        return options
+    }
+}
+
 public enum PlantValidationError: Error, Sendable, Equatable {
     case emptySpecies
     case nicknameTooLong(max: Int)
@@ -35,6 +132,9 @@ public struct Plant: Identifiable, Sendable, Equatable, Codable {
     public var lastWateredAt: Date?
     public var nextWateringDate: Date?
     public var customWateringIntervalDays: Int?
+    public var lightExposure: PlantLightExposure
+    public var lightCalibration: LightCalibration
+    public var climateExposure: ClimateExposure
 
     public init(
         id: UUID = UUID(),
@@ -44,7 +144,10 @@ public struct Plant: Identifiable, Sendable, Equatable, Codable {
         photoData: Data? = nil,
         lastWateredAt: Date? = nil,
         nextWateringDate: Date? = nil,
-        customWateringIntervalDays: Int? = nil
+        customWateringIntervalDays: Int? = nil,
+        lightExposure: PlantLightExposure = .nearWindow,
+        lightCalibration: LightCalibration = .auto,
+        climateExposure: ClimateExposure = .away
     ) throws {
         let cleanedNickname = nickname?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let cleanedNickname, !cleanedNickname.isEmpty {
@@ -62,6 +165,9 @@ public struct Plant: Identifiable, Sendable, Equatable, Codable {
         self.lastWateredAt = lastWateredAt
         self.nextWateringDate = nextWateringDate
         self.customWateringIntervalDays = customWateringIntervalDays
+        self.lightExposure = lightExposure
+        self.lightCalibration = lightCalibration
+        self.climateExposure = climateExposure
     }
 
     public var baseDisplayName: String {

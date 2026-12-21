@@ -161,12 +161,12 @@ public struct HouseTabView: View {
                             .accessibilityHidden(true)
                     }
 
-                    FlowChipRow(room: room)
+                    FlowChipRow(room: room, baselineLight: store.baselineLight(for: room))
                 }
             }
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(room.name), \(room.placement.displayName.lowercased()), \(room.lightLevel.displayName.lowercased()), \(plantLabel)")
+            .accessibilityLabel("\(room.name), \(room.placement.displayName.lowercased()), \(room.skyObstruction.displayName.lowercased()), \(plantLabel)")
             .accessibilityHint("Pulsa para editar esta estancia")
         }
         .buttonStyle(.plain)
@@ -183,6 +183,7 @@ public struct HouseTabView: View {
 
 private struct FlowChipRow: View {
     let room: Room
+    let baselineLight: LightLevel
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -192,17 +193,17 @@ private struct FlowChipRow: View {
                     icon: room.placement == .outdoor ? "sun.max" : "house"
                 )
                 SaviaChip(room.orientation.displayName, icon: "safari")
-                SaviaChip(room.lightLevel.displayName, icon: "sun.haze")
+                SaviaChip(baselineLight.displayName, icon: "sun.haze")
                 if room.hasHeating {
-                    SaviaChip("Calefacción", icon: "flame")
+                    SaviaChip("Calefacción \(Int(room.heatingTemperatureCelsius.rounded()))°", icon: "flame")
                 }
                 if room.hasAirConditioning {
-                    SaviaChip("Aire acond.", icon: "snowflake")
+                    SaviaChip("Aire \(Int(room.coolingTemperatureCelsius.rounded()))°", icon: "snowflake")
                 }
                 if room.hasOpenableWindow {
                     SaviaChip("Ventana", icon: "window.vertical.open")
                 }
-                if room.perceivedHumidity != .unspecified {
+                if room.placement == .indoor && room.perceivedHumidity != .unspecified {
                     SaviaChip(room.perceivedHumidity.displayName, icon: "humidity")
                 }
             }

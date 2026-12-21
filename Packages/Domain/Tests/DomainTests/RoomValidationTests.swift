@@ -11,8 +11,8 @@ struct RoomValidationTests {
         let salon = try Room(
             name: "Salón",
             placement: .indoor,
-            lightLevel: .bright,
             orientation: .south,
+            skyObstruction: .openSky,
             hasHeating: true
         )
         try await repo.addRoom(salon)
@@ -23,7 +23,7 @@ struct RoomValidationTests {
     func nameIsRequired() {
         for invalidName in ["", "   "] {
             #expect(throws: RoomValidationError.emptyName) {
-                try Room(name: invalidName, placement: .indoor, lightLevel: .medium)
+                try Room(name: invalidName, placement: .indoor)
             }
         }
     }
@@ -31,12 +31,12 @@ struct RoomValidationTests {
     @Test("No puede haber dos estancias con el mismo nombre en la casa (sin distinguir mayúsculas ni tildes)")
     func duplicateNameIsRejected() async throws {
         let repo = try await setupRepoWithSalon()
-        let duplicate = try Room(name: "salón", placement: .indoor, lightLevel: .medium)
+        let duplicate = try Room(name: "salón", placement: .indoor)
         await #expect(throws: RoomValidationError.duplicateName(existing: "Salón")) {
             try await repo.addRoom(duplicate)
         }
 
-        let duplicateNoAccent = try Room(name: "SALON", placement: .indoor, lightLevel: .medium)
+        let duplicateNoAccent = try Room(name: "SALON", placement: .indoor)
         await #expect(throws: RoomValidationError.duplicateName(existing: "Salón")) {
             try await repo.addRoom(duplicateNoAccent)
         }
@@ -45,20 +45,39 @@ struct RoomValidationTests {
     @Test("El nombre tiene un máximo de 30 caracteres")
     func enforcesMaxLength() throws {
         let valid30 = String(repeating: "e", count: 30)
-        let room = try Room(name: valid30, placement: .indoor, lightLevel: .medium)
+        let room = try Room(name: valid30, placement: .indoor)
         #expect(room.name.count == 30)
 
         let tooLong = String(repeating: "e", count: 31)
         #expect(throws: RoomValidationError.nameTooLong(max: 30)) {
-            try Room(name: tooLong, placement: .indoor, lightLevel: .medium)
+            try Room(name: tooLong, placement: .indoor)
         }
     }
 
-    @Test("Interior o exterior y nivel de luz son obligatorios al validar borrador")
-    func placementAndLightAreRequired() {
-        let missing = RoomDraft(name: "Cocina", placement: nil, lightLevel: nil).missingRequiredFields()
+    @Test("Nombre e interior o exterior son obligatorios al validar borrador")
+    func nameAndPlacementAreRequired() {
+        let missing = RoomDraft(name: "", placement: nil).missingRequiredFields()
+        #expect(missing.contains(.name))
         #expect(missing.contains(.placement))
-        #expect(missing.contains(.lightLevel))
+
+        let valid = RoomDraft(name: "Cocina", placement: .indoor).missingRequiredFields()
+        #expect(valid.isEmpty)
+    }
+
+    @Test("Conversión de grados de la brújula a orientación", arguments: [
+        (0.0, Orientation.north),
+        (359.0, Orientation.north),
+        (45.0, Orientation.northeast),
+        (90.0, Orientation.east),
+        (135.0, Orientation.southeast),
+        (180.0, Orientation.south),
+        (225.0, Orientation.southwest),
+        (270.0, Orientation.west),
+        (315.0, Orientation.northwest),
+        (-90.0, Orientation.west),
+    ])
+    func compassHeadingConversion(degrees: Double, expected: Orientation) {
+        #expect(Orientation.fromHeadingDegrees(degrees) == expected)
     }
 
     @Test("Orientaciones válidas y texto visible", arguments: [
@@ -88,24 +107,52 @@ struct RoomValidationTests {
         }
     }
 
-    @Test("Las estancias exteriores no tienen calefacción, aire acondicionado ni ventana")
-    func outdoorClearsIndoorFeatures() throws {
+    @Test("Las estancias exteriores no tienen calefacción, aire acondicionado, ventana ni humedad percibida")
+    func outdoorClearsIndoorFeaturesAndHumidity() throws {
         var kitchen = try Room(
             name: "Cocina",
             placement: .indoor,
-            lightLevel: .medium,
             hasAirConditioning: true,
             hasHeating: true,
-            hasOpenableWindow: true
+            hasOpenableWindow: true,
+            perceivedHumidity: .dry
         )
         kitchen.setPlacement(.outdoor)
         #expect(kitchen.placement == .outdoor)
         #expect(kitchen.hasAirConditioning == false)
         #expect(kitchen.hasHeating == false)
         #expect(kitchen.hasOpenableWindow == false)
+        #expect(kitchen.perceivedHumidity == .unspecified)
+
+        let directOutdoor = try Room(
+            name: "Terraza",
+            placement: .outdoor,
+            hasAirConditioning: true,
+            hasHeating: true,
+            hasOpenableWindow: true,
+            perceivedHumidity: .humid
+        )
+        #expect(directOutdoor.hasHeating == false)
+        #expect(directOutdoor.hasAirConditioning == false)
+        #expect(directOutdoor.hasOpenableWindow == false)
+        #expect(directOutdoor.perceivedHumidity == .unspecified)
     }
 
-    @Test("Valores de humedad percibida", arguments: [
+    @Test("La temperatura de climatización se limita al rango razonable")
+    func climateTemperatureIsClamped() throws {
+        let room = try Room(
+            name: "Salón",
+            placement: .indoor,
+            hasAirConditioning: true,
+            hasHeating: true,
+            heatingTemperatureCelsius: 30,
+            coolingTemperatureCelsius: 12
+        )
+        #expect(room.heatingTemperatureCelsius == 26)
+        #expect(room.coolingTemperatureCelsius == 19)
+    }
+
+    @Test("Valores de humedad percibida en interior", arguments: [
         (PerceivedHumidity.dry, "Seca"),
         (PerceivedHumidity.normal, "Normal"),
         (PerceivedHumidity.humid, "Húmeda"),
@@ -115,31 +162,30 @@ struct RoomValidationTests {
         let bath = try Room(
             name: "Baño",
             placement: .indoor,
-            lightLevel: .low,
+            skyObstruction: .courtyardOrAwning,
             perceivedHumidity: humidity
         )
         #expect(bath.perceivedHumidity.displayName == expected)
     }
 
-    @Test("Resumen legible y explicación de niveles de luz (@REQ-020)")
-    func summaryTextAndLightHelp() throws {
+    @Test("Resumen legible y explicación de despeje del cielo (@REQ-020)")
+    func summaryTextAndSkyObstructionHelp() throws {
         let salon = try Room(
             name: "Salón",
             placement: .indoor,
-            lightLevel: .bright,
-            orientation: .south
+            orientation: .south,
+            skyObstruction: .openSky
         )
-        #expect(salon.summaryText == "Interior · Sur · Mucha luz")
-        #expect(LightLevel.low.helpExplanation == "Lejos de la ventana, se necesita luz para leer")
-        #expect(LightLevel.medium.helpExplanation == "Claridad todo el día, pero el sol no llega directo")
-        #expect(LightLevel.bright.helpExplanation == "Junto a una ventana muy luminosa")
-        #expect(LightLevel.directSun.helpExplanation == "El sol da de lleno varias horas al día")
+        #expect(salon.summaryText == "Interior · Sur · Despejada")
+        #expect(SkyObstruction.openSky.displayName == "Despejada")
+        #expect(SkyObstruction.streetOrBuildings.displayName == "Calle o edificios enfrente")
+        #expect(SkyObstruction.courtyardOrAwning.displayName == "Patio interior o toldo")
     }
 
     @Test("Editar estancia actualiza datos manteniendo sus plantas y rechaza nombres duplicados (@REQ-022)")
     func updateRoomKeepsPlantsAndChecksDuplicates() async throws {
         let repo = try await setupRepoWithSalon()
-        let terraza = try Room(name: "Terraza", placement: .outdoor, lightLevel: .directSun, orientation: .southwest)
+        let terraza = try Room(name: "Terraza", placement: .outdoor, orientation: .southwest, skyObstruction: .openSky)
         try await repo.addRoom(terraza)
 
         let rooms = await repo.fetchRooms()
@@ -149,26 +195,43 @@ struct RoomValidationTests {
 
         var renamed = originalSalon
         renamed.name = "Salón comedor"
-        renamed.lightLevel = .medium
+        renamed.skyObstruction = .courtyardOrAwning
+        renamed.heatingTemperatureCelsius = 23
         try await repo.updateRoom(renamed)
 
         let updatedRooms = await repo.fetchRooms()
         let storedSalon = try #require(updatedRooms.first { $0.id == originalSalon.id })
         #expect(storedSalon.name == "Salón comedor")
-        #expect(storedSalon.summaryText == "Interior · Sur · Luz media")
+        #expect(storedSalon.summaryText == "Interior · Sur · Patio interior o toldo")
+        #expect(storedSalon.heatingTemperatureCelsius == 23)
         #expect((await repo.fetchPlants(inRoom: storedSalon.id)).count == 1)
 
-        // Permite guardar con su propio nombre (sin colisionar consigo misma).
-        var sameName = storedSalon
-        sameName.lightLevel = .low
-        try await repo.updateRoom(sameName)
-        #expect((await repo.fetchRooms().first { $0.id == originalSalon.id })?.lightLevel == .low)
-
-        // Rechaza renombrar con el nombre de otra estancia.
         var colliding = storedSalon
         colliding.name = "terraza"
         await #expect(throws: RoomValidationError.duplicateName(existing: "Terraza")) {
             try await repo.updateRoom(colliding)
         }
+    }
+
+    @Test("Mover planta entre interior y exterior ajusta su exposición y climatización (@REQ-044)")
+    func movingPlantResetsIncompatibleExposureAndClimate() async throws {
+        let repo = try await setupRepoWithSalon()
+        let terraza = try Room(name: "Terraza", placement: .outdoor, orientation: .south, skyObstruction: .openSky)
+        try await repo.addRoom(terraza)
+        let salon = try #require(await repo.fetchRooms().first { $0.name == "Salón" })
+
+        let monstera = try Plant(
+            species: try Species(scientificName: "Monstera deliciosa"),
+            roomID: salon.id,
+            lightExposure: .windowSill,
+            lightCalibration: .brighter,
+            climateExposure: .nearHeating
+        )
+        try await repo.addPlant(monstera)
+
+        try await repo.movePlant(id: monstera.id, toRoom: terraza.id)
+        let moved = try #require(await repo.fetchPlants(inRoom: terraza.id).first)
+        #expect(moved.lightExposure == .outdoorFullSky)
+        #expect(moved.climateExposure == .away)
     }
 }

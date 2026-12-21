@@ -4,16 +4,21 @@
 Característica: Editar una estancia
   Como dueño de plantas
   Quiero cambiar los datos de una estancia
-  Para reflejar cambios, como poner un toldo o instalar aire acondicionado
+  Para reflejar cambios, como poner un toldo o ajustar la temperatura de calefacción o aire
 
   Antecedentes:
-    Dado que tengo la estancia "Salón", interior, orientada al sur, con mucha luz
+    Dado que tengo la estancia "Salón", interior, orientada al sur, con despeje del cielo "Despejada"
     Y que en el "Salón" tengo una "Monstera deliciosa"
 
-  Escenario: Cambio el nivel de luz
-    Cuando cambio el nivel de luz del "Salón" a "Media"
-    Entonces su resumen dice "Interior · Sur · Luz media"
+  Escenario: Cambio el despeje del cielo al poner un toldo
+    Cuando cambio el despeje del cielo del "Salón" a "Patio interior o toldo"
+    Entonces su resumen dice "Interior · Sur · Patio interior o toldo"
     Y la "Monstera deliciosa" sigue en el "Salón"
+
+  Escenario: Cambio la temperatura habitual de calefacción
+    Dado que el "Salón" tiene calefacción a 21 °C
+    Cuando subo la temperatura de calefacción a 23 °C y guardo los cambios
+    Entonces el "Salón" muestra calefacción a 23 °C
 
   Escenario: Renombro la estancia
     Cuando renombro el "Salón" a "Salón comedor"
@@ -26,5 +31,5 @@ Característica: Editar una estancia
     Y la estancia sigue llamándose "Salón"
 
   Escenario: Si descarto los cambios, la estancia queda como estaba
-    Cuando cambio el nivel de luz del "Salón" a "Poca" pero descarto los cambios
-    Entonces su resumen sigue diciendo "Interior · Sur · Mucha luz"
+    Cuando cambio el despeje del cielo del "Salón" a "Patio interior o toldo" pero descarto los cambios
+    Entonces su resumen sigue diciendo "Interior · Sur · Despejada"

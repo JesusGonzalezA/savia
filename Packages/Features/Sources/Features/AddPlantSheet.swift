@@ -17,6 +17,9 @@ struct AddPlantSheet: View {
     @State private var manualSpeciesText = ""
     @State private var nickname = ""
     @State private var selectedRoomID: UUID?
+    @State private var lightExposure: PlantLightExposure = .nearWindow
+    @State private var lightCalibration: LightCalibration = .auto
+    @State private var climateExposure: ClimateExposure = .away
     @State private var photoData: Data?
     @State private var isIdentifying = false
     @State private var errorMessage: String?
@@ -34,7 +37,10 @@ struct AddPlantSheet: View {
     init(store: GardenStore, defaultRoomID: UUID?) {
         self.store = store
         self.defaultRoomID = defaultRoomID
-        _selectedRoomID = State(initialValue: defaultRoomID ?? store.rooms.first?.id)
+        let initialRoomID = defaultRoomID ?? store.rooms.first?.id
+        _selectedRoomID = State(initialValue: initialRoomID)
+        let initialPlacement = initialRoomID.flatMap { store.room(for: $0)?.placement } ?? .indoor
+        _lightExposure = State(initialValue: PlantLightExposure.defaultValue(for: initialPlacement))
     }
 
     var body: some View {
@@ -54,6 +60,9 @@ struct AddPlantSheet: View {
                     speciesSection
                     nicknameSection
                     roomSection
+                    if let selectedRoom {
+                        exposureAndClimateSection(for: selectedRoom)
+                    }
 
                 }
                 .padding(SaviaSpacing.lg)
@@ -298,8 +307,99 @@ struct AddPlantSheet: View {
                             isSelected: selectedRoomID == room.id
                         ) {
                             selectedRoomID = room.id
+                            if (room.placement == .outdoor) != lightExposure.isOutdoor {
+                                lightExposure = PlantLightExposure.defaultValue(for: room.placement)
+                            }
+                            if !ClimateExposure.availableOptions(for: room).contains(climateExposure) {
+                                climateExposure = .away
+                            }
                         }
                         .accessibilityLabel("Estancia: \(room.name)")
+                    }
+                }
+            }
+        }
+    }
+
+    private var selectedRoom: Room? {
+        selectedRoomID.flatMap { store.room(for: $0) }
+    }
+
+    private func exposureAndClimateSection(for room: Room) -> some View {
+        let exposureOptions = PlantLightExposure.options(for: room.placement)
+        let climateOptions = ClimateExposure.availableOptions(for: room)
+        let previewLight = store.effectiveLightPreview(
+            room: room,
+            exposure: lightExposure,
+            calibration: lightCalibration
+        )
+
+        return VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+            VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                Text("Posición y luz")
+                    .font(SaviaTypography.bodyStrong)
+                    .foregroundStyle(SaviaColor.text)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: SaviaSpacing.xs) {
+                        ForEach(exposureOptions, id: \.self) { option in
+                            SaviaChip(
+                                option.shortName,
+                                icon: option.isOutdoor ? "sun.max" : "window.vertical.closed",
+                                isSelected: lightExposure == option
+                            ) {
+                                lightExposure = option
+                            }
+                            .accessibilityLabel("Posición: \(option.displayName)")
+                        }
+                    }
+                }
+
+                Text("Ajuste fino de luz (cortinas, reflejos)")
+                    .font(SaviaTypography.caption)
+                    .foregroundStyle(SaviaColor.textMuted)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: SaviaSpacing.xs) {
+                        ForEach(LightCalibration.allCases, id: \.self) { option in
+                            SaviaChip(
+                                option.displayName,
+                                icon: "slider.horizontal.3",
+                                isSelected: lightCalibration == option
+                            ) {
+                                lightCalibration = option
+                            }
+                            .accessibilityLabel("Calibración de luz: \(option.displayName)")
+                        }
+                    }
+                }
+
+                SaviaBadge(
+                    "Luz estimada aquí: \(previewLight.displayName)",
+                    tone: .primary,
+                    icon: "sun.max"
+                )
+            }
+
+            if climateOptions.count > 1 {
+                VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                    Text("Proximidad a climatización")
+                        .font(SaviaTypography.bodyStrong)
+                        .foregroundStyle(SaviaColor.text)
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: SaviaSpacing.xs) {
+                            ForEach(climateOptions, id: \.self) { option in
+                                SaviaChip(
+                                    option.displayName,
+                                    icon: option == .nearHeating ? "flame" : (option == .underAC ? "snowflake" : "leaf"),
+                                    isSelected: climateExposure == option
+                                ) {
+                                    climateExposure = option
+                                }
+                                .accessibilityLabel("Climatización: \(option.displayName)")
+                            }
+                        }
                     }
                 }
             }
@@ -379,7 +479,10 @@ struct AddPlantSheet: View {
                 species: resolvedSpecies,
                 nickname: nickname,
                 roomID: selectedRoomID,
-                photoData: photoData
+                photoData: photoData,
+                lightExposure: lightExposure,
+                lightCalibration: lightCalibration,
+                climateExposure: climateExposure
             )
             dismiss()
         } catch {

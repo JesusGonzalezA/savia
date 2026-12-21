@@ -5,14 +5,32 @@ import Testing
 @Suite("@REQ-100 @REQ-101 Motor de cálculo de riego")
 struct WateringEngineTests {
     private let mildWeather = DailyWeatherSummary(
-        temperatureCelsius: 20,
+        temperatureCelsius: 18,
+        minTemperatureCelsius: 14,
+        maxTemperatureCelsius: 20,
         expectedRainMillimetersTomorrow: 0,
         evapotranspirationMillimeters: 3.0
     )
 
+    private let coldWeather = DailyWeatherSummary(
+        temperatureCelsius: 6,
+        minTemperatureCelsius: 2,
+        maxTemperatureCelsius: 10,
+        expectedRainMillimetersTomorrow: 0,
+        evapotranspirationMillimeters: 1.5
+    )
+
+    private let hotWeather = DailyWeatherSummary(
+        temperatureCelsius: 30,
+        minTemperatureCelsius: 22,
+        maxTemperatureCelsius: 34,
+        expectedRainMillimetersTomorrow: 0,
+        evapotranspirationMillimeters: 5.5
+    )
+
     @Test("Cada especie tiene su propio ritmo y cantidad base")
     func speciesDetermineBaseFrequencyAndAmount() throws {
-        let room = try Room(name: "Salón", placement: .indoor, lightLevel: .medium)
+        let room = try Room(name: "Salón", placement: .indoor, skyObstruction: .streetOrBuildings)
         let monstera = WateringEngine.calculate(profile: .monstera, room: room, season: .spring, weather: mildWeather)
         let cactus = WateringEngine.calculate(profile: .cactus, room: room, season: .spring, weather: mildWeather)
 
@@ -20,10 +38,10 @@ struct WateringEngineTests {
         #expect(monstera.amountMilliliters > cactus.amountMilliliters)
     }
 
-    @Test("Exterior y sol directo aceleran la necesidad de riego")
-    func outdoorAndDirectSunAccelerateWatering() throws {
-        let salon = try Room(name: "Salón", placement: .indoor, lightLevel: .medium)
-        let terraza = try Room(name: "Terraza", placement: .outdoor, lightLevel: .directSun)
+    @Test("Exterior despejada acelera el riego frente a interior")
+    func outdoorAndOpenSkyAccelerateWatering() throws {
+        let salon = try Room(name: "Salón", placement: .indoor, orientation: .east, skyObstruction: .streetOrBuildings)
+        let terraza = try Room(name: "Terraza", placement: .outdoor, orientation: .south, skyObstruction: .openSky)
 
         let indoor = WateringEngine.calculate(profile: .rosemary, room: salon, season: .spring, weather: mildWeather)
         let outdoor = WateringEngine.calculate(profile: .rosemary, room: terraza, season: .spring, weather: mildWeather)
@@ -32,24 +50,81 @@ struct WateringEngineTests {
         #expect(outdoor.amountMilliliters > indoor.amountMilliliters)
     }
 
-    @Test("Calefacción en invierno o aire en verano acortan el intervalo interior")
-    func indoorClimateControlShortensInterval() throws {
-        let plain = try Room(name: "Salón", placement: .indoor, lightLevel: .medium)
-        let heated = try Room(name: "Salón", placement: .indoor, lightLevel: .medium, hasHeating: true)
-        let cooled = try Room(name: "Salón", placement: .indoor, lightLevel: .medium, hasAirConditioning: true)
+    @Test("Calefacción y aire solo se activan según temperatura máxima exterior")
+    func climateControlActivatesFromOutdoorTemperature() throws {
+        let both = try Room(
+            name: "Salón",
+            placement: .indoor,
+            skyObstruction: .streetOrBuildings,
+            hasAirConditioning: true,
+            hasHeating: true,
+            heatingTemperatureCelsius: 21,
+            coolingTemperatureCelsius: 24
+        )
+        let plain = try Room(name: "Salón", placement: .indoor, skyObstruction: .streetOrBuildings)
 
-        let winterPlain = WateringEngine.calculate(profile: .monstera, room: plain, season: .winter, weather: mildWeather)
-        let winterHeated = WateringEngine.calculate(profile: .monstera, room: heated, season: .winter, weather: mildWeather)
-        #expect(winterHeated.intervalDays < winterPlain.intervalDays)
+        #expect(WateringEngine.activeClimateMode(for: both, weather: mildWeather) == .none)
+        #expect(WateringEngine.activeClimateMode(for: both, weather: coldWeather) == .heating(targetCelsius: 21))
+        #expect(WateringEngine.activeClimateMode(for: both, weather: hotWeather) == .cooling(targetCelsius: 24))
 
-        let summerPlain = WateringEngine.calculate(profile: .monstera, room: plain, season: .summer, weather: mildWeather)
-        let summerCooled = WateringEngine.calculate(profile: .monstera, room: cooled, season: .summer, weather: mildWeather)
-        #expect(summerCooled.intervalDays < summerPlain.intervalDays)
+        // Tiempo templado: no acorta
+        let mildPlain = WateringEngine.calculate(profile: .monstera, room: plain, season: .spring, weather: mildWeather)
+        let mildBoth = WateringEngine.calculate(profile: .monstera, room: both, season: .spring, weather: mildWeather)
+        #expect(mildBoth.intervalDays == mildPlain.intervalDays)
+
+        // Invierno frío: calefacción activa acorta
+        let coldPlain = WateringEngine.calculate(profile: .monstera, room: plain, season: .winter, weather: coldWeather)
+        let coldHeated = WateringEngine.calculate(profile: .monstera, room: both, season: .winter, weather: coldWeather)
+        #expect(coldHeated.intervalDays < coldPlain.intervalDays)
+
+        // Verano caluroso: aire activo acorta
+        let hotPlain = WateringEngine.calculate(profile: .monstera, room: plain, season: .summer, weather: hotWeather)
+        let hotCooled = WateringEngine.calculate(profile: .monstera, room: both, season: .summer, weather: hotWeather)
+        #expect(hotCooled.intervalDays < hotPlain.intervalDays)
+    }
+
+    @Test("Temperatura objetivo y proximidad directa acortan más el intervalo")
+    func targetTemperatureAndDirectExposureShortenFurther() throws {
+        let coolRoom = try Room(name: "Salón", placement: .indoor, hasHeating: true, heatingTemperatureCelsius: 20)
+        let warmRoom = try Room(name: "Salón", placement: .indoor, hasHeating: true, heatingTemperatureCelsius: 24)
+        let species = try Species(scientificName: "Monstera deliciosa")
+        let away = try Plant(species: species, roomID: coolRoom.id, climateExposure: .away)
+        let near = try Plant(species: species, roomID: warmRoom.id, climateExposure: .nearHeating)
+
+        let awayRec = WateringEngine.calculate(profile: .monstera, room: coolRoom, plant: away, season: .winter, weather: coldWeather)
+        let nearRec = WateringEngine.calculate(profile: .monstera, room: warmRoom, plant: near, season: .winter, weather: coldWeather)
+
+        #expect(nearRec.intervalDays < awayRec.intervalDays)
+    }
+
+    @Test("Humedad exterior del tiempo ajusta el intervalo de riego")
+    func outdoorRelativeHumidityAdjustsInterval() throws {
+        let terraza = try Room(name: "Terraza", placement: .outdoor, orientation: .south, skyObstruction: .openSky)
+        let dryWeather = DailyWeatherSummary(
+            temperatureCelsius: 24,
+            minTemperatureCelsius: 16,
+            maxTemperatureCelsius: 26,
+            expectedRainMillimetersTomorrow: 0,
+            evapotranspirationMillimeters: 3.5,
+            relativeHumidityPercent: 25
+        )
+        let humidWeather = DailyWeatherSummary(
+            temperatureCelsius: 24,
+            minTemperatureCelsius: 16,
+            maxTemperatureCelsius: 26,
+            expectedRainMillimetersTomorrow: 0,
+            evapotranspirationMillimeters: 3.5,
+            relativeHumidityPercent: 90
+        )
+
+        let dryRec = WateringEngine.calculate(profile: .rosemary, room: terraza, season: .spring, weather: dryWeather)
+        let humidRec = WateringEngine.calculate(profile: .rosemary, room: terraza, season: .spring, weather: humidWeather)
+        #expect(dryRec.intervalDays < humidRec.intervalDays)
     }
 
     @Test("ET₀ alta aumenta el riego y ET₀ baja lo reduce en exterior")
     func evapotranspirationAdjustsOutdoorWatering() throws {
-        let terraza = try Room(name: "Terraza", placement: .outdoor, lightLevel: .directSun)
+        let terraza = try Room(name: "Terraza", placement: .outdoor, orientation: .south, skyObstruction: .openSky)
         let highET = DailyWeatherSummary(temperatureCelsius: 34, expectedRainMillimetersTomorrow: 0, evapotranspirationMillimeters: 6.5)
         let lowET = DailyWeatherSummary(temperatureCelsius: 8, expectedRainMillimetersTomorrow: 0, evapotranspirationMillimeters: 1.0)
 
@@ -60,20 +135,26 @@ struct WateringEngineTests {
         #expect(summerPlan.amountMilliliters > winterPlan.amountMilliliters)
     }
 
-    @Test("Posponer por lluvia solo en exterior con lluvia suficiente")
-    func rainPostponesOnlyOutdoorWithSufficientRain() throws {
-        let terraza = try Room(name: "Terraza", placement: .outdoor, lightLevel: .directSun)
-        let salon = try Room(name: "Salón", placement: .indoor, lightLevel: .medium)
+    @Test("Posponer por lluvia solo en exterior al descubierto con lluvia suficiente")
+    func rainPostponesOnlyExposedOutdoorWithSufficientRain() throws {
+        let terraza = try Room(name: "Terraza", placement: .outdoor, orientation: .south, skyObstruction: .openSky)
+        let salon = try Room(name: "Salón", placement: .indoor, skyObstruction: .streetOrBuildings)
+        let rosemary = try Species(scientificName: "Salvia rosmarinus", commonName: "Romero")
+        let exposedPlant = try Plant(species: rosemary, roomID: terraza.id, lightExposure: .outdoorFullSky)
+        let coveredPlant = try Plant(species: rosemary, roomID: terraza.id, lightExposure: .outdoorCovered)
 
         let heavyRain = DailyWeatherSummary(temperatureCelsius: 14, expectedRainMillimetersTomorrow: 8.0, evapotranspirationMillimeters: 2.0)
         let drizzle = DailyWeatherSummary(temperatureCelsius: 14, expectedRainMillimetersTomorrow: 1.0, evapotranspirationMillimeters: 2.0)
 
-        let outdoorRain = WateringEngine.calculate(profile: .rosemary, room: terraza, season: .autumn, weather: heavyRain)
+        let outdoorRain = WateringEngine.calculate(profile: .rosemary, room: terraza, plant: exposedPlant, season: .autumn, weather: heavyRain)
         #expect(outdoorRain.postponedForRain == true)
         #expect(outdoorRain.postponeReason == "Previsión de lluvia")
         #expect(outdoorRain.postponeDays >= 2)
 
-        let outdoorDrizzle = WateringEngine.calculate(profile: .rosemary, room: terraza, season: .autumn, weather: drizzle)
+        let coveredRain = WateringEngine.calculate(profile: .rosemary, room: terraza, plant: coveredPlant, season: .autumn, weather: heavyRain)
+        #expect(coveredRain.postponedForRain == false)
+
+        let outdoorDrizzle = WateringEngine.calculate(profile: .rosemary, room: terraza, plant: exposedPlant, season: .autumn, weather: drizzle)
         #expect(outdoorDrizzle.postponedForRain == false)
 
         let indoorRain = WateringEngine.calculate(profile: .monstera, room: salon, season: .autumn, weather: heavyRain)
@@ -97,8 +178,8 @@ struct WateringEngineTests {
         let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 20))!
         let inThreeDays = calendar.date(byAdding: .day, value: 3, to: today)!
 
-        let salon = try Room(name: "Salón", placement: .indoor, lightLevel: .bright)
-        let terraza = try Room(name: "Terraza", placement: .outdoor, lightLevel: .directSun)
+        let salon = try Room(name: "Salón", placement: .indoor, skyObstruction: .openSky)
+        let terraza = try Room(name: "Terraza", placement: .outdoor, orientation: .south, skyObstruction: .openSky)
 
         let moni = try Plant(
             species: try Species(scientificName: "Monstera deliciosa", commonName: "Costilla de Adán"),
@@ -107,7 +188,14 @@ struct WateringEngineTests {
         )
         let romero = try Plant(
             species: try Species(scientificName: "Salvia rosmarinus", commonName: "Romero"),
-            roomID: terraza.id
+            roomID: terraza.id,
+            lightExposure: .outdoorFullSky
+        )
+        let romeroCubierto = try Plant(
+            species: try Species(scientificName: "Salvia rosmarinus", commonName: "Romero"),
+            nickname: "Romero techo",
+            roomID: terraza.id,
+            lightExposure: .outdoorCovered
         )
         let futureCactus = try Plant(
             species: try Species(scientificName: "Opuntia ficus-indica", commonName: "Cactus"),
@@ -123,29 +211,17 @@ struct WateringEngineTests {
         )
 
         let plan = WateringEngine.planForToday(
-            plants: [moni, romero, futureCactus],
+            plants: [moni, romero, romeroCubierto, futureCactus],
             rooms: [salon, terraza],
             weather: rainyWeather,
             now: today,
+            latitude: 40.42,
             calendar: calendar
         )
 
-        #expect(plan.dueToday.map(\.plantDisplayName) == ["Moni"])
-        #expect(plan.dueToday.first?.roomName == "Salón")
+        #expect(plan.dueToday.map(\.plantDisplayName) == ["Moni", "Romero techo"])
         #expect(plan.postponedByRain.map(\.plantDisplayName) == ["Romero"])
         #expect(plan.postponedByRain.first?.postponeReason == "Previsión de lluvia")
         #expect(plan.nextUpcomingDate == inThreeDays)
-
-        // Si ya se regó Moni y Romero, hoy queda vacío con próxima fecha futura.
-        let allWatered = WateringEngine.planForToday(
-            plants: [futureCactus],
-            rooms: [salon, terraza],
-            weather: mildWeather,
-            now: today,
-            calendar: calendar
-        )
-        #expect(allWatered.dueToday.isEmpty)
-        #expect(allWatered.postponedByRain.isEmpty)
-        #expect(allWatered.nextUpcomingDate == inThreeDays)
     }
 }

@@ -128,10 +128,28 @@ struct PlantDetailView: View {
                         .font(SaviaTypography.subhead.italic())
                         .foregroundStyle(SaviaColor.textMuted)
                     if let room {
-                        SaviaChip(
-                            room.name,
-                            icon: room.placement == .outdoor ? "sun.max" : "house"
-                        )
+                        let effectiveLight = store.effectiveLight(for: plant, in: room)
+                        HStack(spacing: SaviaSpacing.xs) {
+                            SaviaChip(
+                                room.name,
+                                icon: room.placement == .outdoor ? "sun.max" : "house"
+                            )
+                            SaviaBadge(
+                                effectiveLight.displayName,
+                                tone: .primary,
+                                icon: "sun.max"
+                            )
+                        }
+                        HStack(spacing: SaviaSpacing.xs) {
+                            SaviaBadge(plant.lightExposure.shortName, tone: .neutral, icon: "mappin")
+                            if plant.climateExposure != .away {
+                                SaviaBadge(
+                                    plant.climateExposure.displayName,
+                                    tone: .warn,
+                                    icon: plant.climateExposure == .nearHeating ? "flame" : "snowflake"
+                                )
+                            }
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -323,6 +341,9 @@ private struct EditPlantSheet: View {
 
     @State private var nickname: String
     @State private var speciesText: String
+    @State private var lightExposure: PlantLightExposure
+    @State private var lightCalibration: LightCalibration
+    @State private var climateExposure: ClimateExposure
     @State private var errorMessage: String?
 
     init(store: GardenStore, plant: Plant) {
@@ -330,63 +351,147 @@ private struct EditPlantSheet: View {
         self.plant = plant
         _nickname = State(initialValue: plant.nickname ?? "")
         _speciesText = State(initialValue: plant.species.scientificName)
+        _lightExposure = State(initialValue: plant.lightExposure)
+        _lightCalibration = State(initialValue: plant.lightCalibration)
+        _climateExposure = State(initialValue: plant.climateExposure)
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
-                    if let errorMessage {
-                        SaviaBanner(
-                            variant: .danger,
-                            title: "Revisa los datos",
-                            message: errorMessage
-                        )
-                    }
-
-                    VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                        Text("Apodo")
-                            .font(SaviaTypography.bodyStrong)
-                            .foregroundStyle(SaviaColor.text)
-                        TextField("Por ejemplo, Costilla", text: $nickname)
-                            .font(SaviaTypography.body)
-                            .padding(SaviaSpacing.md)
-                            .frame(minHeight: SaviaTouchTarget.minSize)
-                            .background(
-                                SaviaColor.surface,
-                                in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                        if let errorMessage {
+                            SaviaBanner(
+                                variant: .danger,
+                                title: "Revisa los datos",
+                                message: errorMessage
                             )
-                            .overlay {
-                                RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
-                                    .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
-                            }
-                            .accessibilityLabel("Editar apodo")
-                    }
+                        }
 
-                    VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                        Text("Especie")
-                            .font(SaviaTypography.bodyStrong)
-                            .foregroundStyle(SaviaColor.text)
-                        TextField("Nombre científico", text: $speciesText)
-                            .font(SaviaTypography.body)
-                            .padding(SaviaSpacing.md)
-                            .frame(minHeight: SaviaTouchTarget.minSize)
-                            .background(
-                                SaviaColor.surface,
-                                in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                        VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                            Text("Apodo")
+                                .font(SaviaTypography.bodyStrong)
+                                .foregroundStyle(SaviaColor.text)
+                            TextField("Por ejemplo, Costilla", text: $nickname)
+                                .font(SaviaTypography.body)
+                                .padding(SaviaSpacing.md)
+                                .frame(minHeight: SaviaTouchTarget.minSize)
+                                .background(
+                                    SaviaColor.surface,
+                                    in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                                )
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                                        .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+                                }
+                                .accessibilityLabel("Editar apodo")
+                        }
+
+                        VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                            Text("Especie")
+                                .font(SaviaTypography.bodyStrong)
+                                .foregroundStyle(SaviaColor.text)
+                            TextField("Nombre científico", text: $speciesText)
+                                .font(SaviaTypography.body)
+                                .padding(SaviaSpacing.md)
+                                .frame(minHeight: SaviaTouchTarget.minSize)
+                                .background(
+                                    SaviaColor.surface,
+                                    in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                                )
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                                        .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+                                }
+                                .accessibilityLabel("Editar especie")
+                        }
+
+                        if let room = store.room(for: plant.roomID) {
+                            let exposureOptions = PlantLightExposure.options(for: room.placement)
+                            let climateOptions = ClimateExposure.availableOptions(for: room)
+                            let previewLight = store.effectiveLightPreview(
+                                room: room,
+                                exposure: lightExposure,
+                                calibration: lightCalibration
                             )
-                            .overlay {
-                                RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
-                                    .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
-                            }
-                            .accessibilityLabel("Editar especie")
-                    }
 
+                            VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                                Text("Posición y luz")
+                                    .font(SaviaTypography.bodyStrong)
+                                    .foregroundStyle(SaviaColor.text)
+
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: SaviaSpacing.xs) {
+                                        ForEach(exposureOptions, id: \.self) { option in
+                                            SaviaChip(
+                                                option.shortName,
+                                                icon: option.isOutdoor ? "sun.max" : "window.vertical.closed",
+                                                isSelected: lightExposure == option
+                                            ) {
+                                                lightExposure = option
+                                            }
+                                        }
+                                    }
+                                }
+
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: SaviaSpacing.xs) {
+                                        ForEach(LightCalibration.allCases, id: \.self) { option in
+                                            SaviaChip(
+                                                option.displayName,
+                                                icon: "slider.horizontal.3",
+                                                isSelected: lightCalibration == option
+                                            ) {
+                                                lightCalibration = option
+                                            }
+                                        }
+                                    }
+                                }
+
+                                SaviaBadge(
+                                    "Luz estimada aquí: \(previewLight.displayName)",
+                                    tone: .primary,
+                                    icon: "sun.max"
+                                )
+                            }
+
+                            if climateOptions.count > 1 {
+                                VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                                    Text("Proximidad a climatización")
+                                        .font(SaviaTypography.bodyStrong)
+                                        .foregroundStyle(SaviaColor.text)
+
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        HStack(spacing: SaviaSpacing.xs) {
+                                            ForEach(climateOptions, id: \.self) { option in
+                                                SaviaChip(
+                                                    option.displayName,
+                                                    icon: option == .nearHeating ? "flame" : (option == .underAC ? "snowflake" : "leaf"),
+                                                    isSelected: climateExposure == option
+                                                ) {
+                                                    climateExposure = option
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding(SaviaSpacing.lg)
+                }
+                .scrollDismissesKeyboard(.interactively)
+
+                VStack(spacing: 0) {
+                    Divider()
                     SaviaButton("Guardar cambios", icon: "checkmark", fullWidth: true) {
                         Task { await save() }
                     }
+                    .padding(.horizontal, SaviaSpacing.lg)
+                    .padding(.vertical, SaviaSpacing.sm)
                 }
-                .padding(SaviaSpacing.lg)
+                .background(SaviaColor.bg)
             }
             .background(SaviaColor.bg)
             .navigationTitle("Editar planta")
@@ -413,7 +518,10 @@ private struct EditPlantSheet: View {
                 photoData: plant.photoData,
                 lastWateredAt: plant.lastWateredAt,
                 nextWateringDate: plant.nextWateringDate,
-                customWateringIntervalDays: plant.customWateringIntervalDays
+                customWateringIntervalDays: plant.customWateringIntervalDays,
+                lightExposure: lightExposure,
+                lightCalibration: lightCalibration,
+                climateExposure: climateExposure
             )
             try await store.updatePlant(updatedPlant)
             dismiss()

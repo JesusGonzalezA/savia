@@ -46,6 +46,39 @@ public enum LightLevel: String, Sendable, Equatable, Codable, CaseIterable {
     }
 }
 
+public enum SkyObstruction: String, Sendable, Equatable, Codable, CaseIterable {
+    case openSky
+    case streetOrBuildings
+    case courtyardOrAwning
+
+    public var displayName: String {
+        switch self {
+        case .openSky: "Despejada"
+        case .streetOrBuildings: "Calle o edificios enfrente"
+        case .courtyardOrAwning: "Patio interior o toldo"
+        }
+    }
+
+    public var helpExplanation: String {
+        switch self {
+        case .openSky: "Sin edificios ni obstáculos altos delante"
+        case .streetOrBuildings: "Edificios enfrente que recortan parte del sol"
+        case .courtyardOrAwning: "Patio interior, toldo fijo o muy poca vista del cielo"
+        }
+    }
+
+    public static func inferred(from legacyLight: LightLevel?, placement: RoomPlacement) -> SkyObstruction {
+        guard let legacyLight else {
+            return placement == .outdoor ? .openSky : .streetOrBuildings
+        }
+        return switch legacyLight {
+        case .directSun, .bright: .openSky
+        case .medium: .streetOrBuildings
+        case .low: .courtyardOrAwning
+        }
+    }
+}
+
 public enum Orientation: String, Sendable, Equatable, Codable, CaseIterable {
     case north
     case south
@@ -68,6 +101,22 @@ public enum Orientation: String, Sendable, Equatable, Codable, CaseIterable {
         case .southeast: "Sureste"
         case .southwest: "Suroeste"
         case .unknown: "Orientación desconocida"
+        }
+    }
+
+    public static func fromHeadingDegrees(_ degrees: Double) -> Orientation {
+        let normalized = ((degrees.truncatingRemainder(dividingBy: 360.0)) + 360.0)
+            .truncatingRemainder(dividingBy: 360.0)
+        let sector = Int(((normalized + 22.5).truncatingRemainder(dividingBy: 360.0)) / 45.0)
+        return switch sector {
+        case 0: .north
+        case 1: .northeast
+        case 2: .east
+        case 3: .southeast
+        case 4: .south
+        case 5: .southwest
+        case 6: .west
+        default: .northwest
         }
     }
 
@@ -118,18 +167,15 @@ public enum RoomValidationError: Error, Sendable, Equatable {
 public enum RoomRequiredField: Sendable, Equatable, Hashable {
     case name
     case placement
-    case lightLevel
 }
 
 public struct RoomDraft: Sendable, Equatable {
     public var name: String
     public var placement: RoomPlacement?
-    public var lightLevel: LightLevel?
 
-    public init(name: String, placement: RoomPlacement?, lightLevel: LightLevel?) {
+    public init(name: String, placement: RoomPlacement?) {
         self.name = name
         self.placement = placement
-        self.lightLevel = lightLevel
     }
 
     public func missingRequiredFields() -> Set<RoomRequiredField> {
@@ -140,23 +186,38 @@ public struct RoomDraft: Sendable, Equatable {
         if placement == nil {
             missing.insert(.placement)
         }
-        if lightLevel == nil {
-            missing.insert(.lightLevel)
-        }
         return missing
     }
 }
 
 public struct Room: Identifiable, Sendable, Equatable, Codable {
     public static let maxNameLength = 30
+    public static let defaultHeatingTemperatureCelsius: Double = 21.0
+    public static let minHeatingTemperatureCelsius: Double = 16.0
+    public static let maxHeatingTemperatureCelsius: Double = 26.0
+    public static let defaultCoolingTemperatureCelsius: Double = 24.0
+    public static let minCoolingTemperatureCelsius: Double = 19.0
+    public static let maxCoolingTemperatureCelsius: Double = 28.0
 
     public let id: UUID
     public var name: String
     public private(set) var placement: RoomPlacement
-    public var lightLevel: LightLevel
     public var orientation: Orientation
+    public var skyObstruction: SkyObstruction
     public var hasAirConditioning: Bool
     public var hasHeating: Bool
+    public var heatingTemperatureCelsius: Double {
+        didSet {
+            let clamped = Self.clampHeating(heatingTemperatureCelsius)
+            if heatingTemperatureCelsius != clamped { heatingTemperatureCelsius = clamped }
+        }
+    }
+    public var coolingTemperatureCelsius: Double {
+        didSet {
+            let clamped = Self.clampCooling(coolingTemperatureCelsius)
+            if coolingTemperatureCelsius != clamped { coolingTemperatureCelsius = clamped }
+        }
+    }
     public var hasOpenableWindow: Bool
     public var perceivedHumidity: PerceivedHumidity
 
@@ -164,10 +225,13 @@ public struct Room: Identifiable, Sendable, Equatable, Codable {
         id: UUID = UUID(),
         name: String,
         placement: RoomPlacement,
-        lightLevel: LightLevel,
+        lightLevel: LightLevel? = nil,
         orientation: Orientation = .unknown,
+        skyObstruction: SkyObstruction? = nil,
         hasAirConditioning: Bool = false,
         hasHeating: Bool = false,
+        heatingTemperatureCelsius: Double = Room.defaultHeatingTemperatureCelsius,
+        coolingTemperatureCelsius: Double = Room.defaultCoolingTemperatureCelsius,
         hasOpenableWindow: Bool = false,
         perceivedHumidity: PerceivedHumidity = .unspecified
     ) throws {
@@ -181,16 +245,22 @@ public struct Room: Identifiable, Sendable, Equatable, Codable {
         self.id = id
         self.name = cleaned
         self.placement = placement
-        self.lightLevel = lightLevel
         self.orientation = orientation
+        self.skyObstruction = skyObstruction ?? SkyObstruction.inferred(from: lightLevel, placement: placement)
         self.hasAirConditioning = placement == .outdoor ? false : hasAirConditioning
         self.hasHeating = placement == .outdoor ? false : hasHeating
+        self.heatingTemperatureCelsius = Self.clampHeating(heatingTemperatureCelsius)
+        self.coolingTemperatureCelsius = Self.clampCooling(coolingTemperatureCelsius)
         self.hasOpenableWindow = placement == .outdoor ? false : hasOpenableWindow
-        self.perceivedHumidity = perceivedHumidity
+        self.perceivedHumidity = placement == .outdoor ? .unspecified : perceivedHumidity
+    }
+
+    public var lightLevel: LightLevel {
+        LightCalculator.roomBaselineLight(room: self)
     }
 
     public var summaryText: String {
-        "\(placement.displayName) · \(orientation.displayName) · \(lightLevel.displayName)"
+        "\(placement.displayName) · \(orientation.displayName) · \(skyObstruction.displayName)"
     }
 
     public mutating func setPlacement(_ newPlacement: RoomPlacement) {
@@ -199,6 +269,15 @@ public struct Room: Identifiable, Sendable, Equatable, Codable {
             hasAirConditioning = false
             hasHeating = false
             hasOpenableWindow = false
+            perceivedHumidity = .unspecified
         }
+    }
+
+    public static func clampHeating(_ value: Double) -> Double {
+        min(max(value, minHeatingTemperatureCelsius), maxHeatingTemperatureCelsius)
+    }
+
+    public static func clampCooling(_ value: Double) -> Double {
+        min(max(value, minCoolingTemperatureCelsius), maxCoolingTemperatureCelsius)
     }
 }

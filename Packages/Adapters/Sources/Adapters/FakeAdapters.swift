@@ -181,3 +181,21 @@ public struct FakeCurrentLocationProvider: CurrentLocationProvider {
         )
     }
 }
+
+/// Proveedor de brújula determinista para simulador y tests E2E (@REQ-020).
+public struct FakeHeadingProvider: HeadingProvider {
+    public let degrees: Double
+    public let shouldFail: Bool
+
+    public init(degrees: Double = 180.0, shouldFail: Bool = false) {
+        self.degrees = degrees
+        self.shouldFail = shouldFail
+    }
+
+    public func currentHeadingDegrees() async throws -> Double {
+        if shouldFail {
+            throw HeadingError.unavailable
+        }
+        return degrees
+    }
+}

@@ -20,6 +20,7 @@ struct AdaptersTests {
 
         #expect(absolute.contains("latitude=40.42"))
         #expect(absolute.contains("longitude=-3.70"))
+        #expect(absolute.contains("relative_humidity_2m"))
         #expect(!absolute.contains("40.41678"))
         #expect(!absolute.contains("Madrid"))
     }
@@ -28,7 +29,7 @@ struct AdaptersTests {
     func openMeteoParsesAndFallsBackToCacheOffline() async throws {
         let json = """
         {
-          "current": { "temperature_2m": 12.5 },
+          "current": { "temperature_2m": 12.5, "relative_humidity_2m": 64.0 },
           "daily": {
             "precipitation_sum": [0.0, 8.4],
             "et0_fao_evapotranspiration": [2.3, 1.9],
@@ -46,6 +47,7 @@ struct AdaptersTests {
 
         let first = try await provider.forecast(for: madrid)
         #expect(first.temperatureCelsius == 12.5)
+        #expect(first.relativeHumidityPercent == 64.0)
         #expect(first.minTemperatureCelsius == -1.2)
         #expect(first.maxTemperatureCelsius == 8.7)
         #expect(first.expectedRainMillimetersTomorrow == 8.4)
@@ -54,6 +56,18 @@ struct AdaptersTests {
         // Sin conexión devuelve el último valor guardado para esa zona.
         let offline = try await provider.forecast(for: madrid)
         #expect(offline == first)
+    }
+
+    @Test("FakeHeadingProvider devuelve grados configurados o error si no está disponible (@REQ-020)")
+    func fakeHeadingProviderBehavior() async throws {
+        let southProvider = FakeHeadingProvider(degrees: 180.0)
+        let heading = try await southProvider.currentHeadingDegrees()
+        #expect(Orientation.fromHeadingDegrees(heading) == .south)
+
+        let failing = FakeHeadingProvider(shouldFail: true)
+        await #expect(throws: HeadingError.unavailable) {
+            try await failing.currentHeadingDegrees()
+        }
     }
 
     @Test("Almacén de secretos rechaza vacíos, enmascara a 4 caracteres y permite borrar")

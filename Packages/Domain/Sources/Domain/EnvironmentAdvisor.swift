@@ -70,6 +70,8 @@ public struct EnvironmentForecast: Sendable, Equatable {
 
 public enum EnvironmentAdviceKind: String, Sendable, Equatable {
     case ventilateRoom
+    case nearActiveHeating
+    case underActiveAC
     case frostWarning
     case heatwaveWarning
     case relocationTooDark
@@ -118,11 +120,15 @@ public enum EnvironmentAdvisor {
         for plant in plants {
             guard let room = roomsByID[plant.roomID] else { continue }
             let needs = needsByPlantID[plant.id]
+            let activeClimate = WateringEngine.activeClimateMode(
+                for: room,
+                maxOutdoorTemperatureCelsius: forecast.maxTemperatureCelsius
+            )
 
-            // 1. Ventilación en interior con ventana y calefacción/aire (una sola vez por estancia).
+            // 1. Ventilación en interior con ventana solo cuando la climatización está activa (una vez por estancia).
             if room.placement == .indoor,
                room.hasOpenableWindow,
-               (room.hasHeating || room.hasAirConditioning),
+               activeClimate != .none,
                !ventilatedRoomIDs.contains(room.id) {
                 ventilatedRoomIDs.insert(room.id)
                 advice.append(EnvironmentAdvice(
@@ -132,7 +138,31 @@ public enum EnvironmentAdvisor {
                 ))
             }
 
-            // 2. Aviso de helada solo para exterior y especies sensibles al frío.
+            // 2. Proximidad directa a calefacción o aire acondicionado activos.
+            switch activeClimate {
+            case .heating:
+                if plant.climateExposure == .nearHeating {
+                    advice.append(EnvironmentAdvice(
+                        kind: .nearActiveHeating,
+                        roomID: room.id,
+                        plantID: plant.id,
+                        message: "\(plant.baseDisplayName) está junto a la calefacción activa en \(room.name). Sepárala un poco para evitar que se reseque."
+                    ))
+                }
+            case .cooling:
+                if plant.climateExposure == .underAC {
+                    advice.append(EnvironmentAdvice(
+                        kind: .underActiveAC,
+                        roomID: room.id,
+                        plantID: plant.id,
+                        message: "\(plant.baseDisplayName) está bajo el aire acondicionado activo en \(room.name). Vigila el frío directo en sus hojas."
+                    ))
+                }
+            case .none:
+                break
+            }
+
+            // 3. Aviso de helada solo para exterior y especies sensibles al frío.
             if room.placement == .outdoor,
                forecast.minTemperatureCelsius <= frostThresholdCelsius,
                needs?.coldSensitive == true {
@@ -144,7 +174,7 @@ public enum EnvironmentAdvisor {
                 ))
             }
 
-            // 3. Aviso de ola de calor para exterior (una vez por estancia).
+            // 4. Aviso de ola de calor para exterior (una vez por estancia).
             if room.placement == .outdoor,
                forecast.maxTemperatureCelsius >= heatwaveThresholdCelsius,
                !heatwaveRoomIDs.contains(room.id) {
@@ -163,7 +193,9 @@ public enum EnvironmentAdvisor {
     public static func relocationAdvice(
         rooms: [Room],
         plants: [Plant],
-        needsByPlantID: [UUID: SpeciesEnvironmentNeeds]
+        needsByPlantID: [UUID: SpeciesEnvironmentNeeds],
+        latitude: Double = 40.42,
+        month: Int = 4
     ) -> [EnvironmentAdvice] {
         var advice: [EnvironmentAdvice] = []
         let roomsByID = Dictionary(uniqueKeysWithValues: rooms.map { ($0.id, $0) })
@@ -172,9 +204,17 @@ public enum EnvironmentAdvisor {
             guard let room = roomsByID[plant.roomID],
                   let needs = needsByPlantID[plant.id] else { continue }
 
+            let effectiveLight = LightCalculator.effectiveLightLevel(
+                latitude: latitude,
+                month: month,
+                room: room,
+                plantExposure: plant.lightExposure,
+                calibration: plant.lightCalibration
+            )
+
             // 1. Planta exclusivamente de interior colocada en exterior.
             if needs.indoorOnly && room.placement == .outdoor {
-                let better = bestRoom(for: needs, excluding: room.id, in: rooms)
+                let better = bestRoom(for: needs, excluding: room.id, in: rooms, latitude: latitude, month: month)
                 advice.append(EnvironmentAdvice(
                     kind: .relocationMoveIndoors,
                     roomID: room.id,
@@ -185,9 +225,9 @@ public enum EnvironmentAdvisor {
                 continue
             }
 
-            // 2. No tolera sol directo y está en sol directo.
-            if !needs.toleratesDirectSun && room.lightLevel == .directSun {
-                let better = bestRoom(for: needs, excluding: room.id, in: rooms)
+            // 2. No tolera sol directo y recibe sol directo calculado.
+            if !needs.toleratesDirectSun && effectiveLight == .directSun {
+                let better = bestRoom(for: needs, excluding: room.id, in: rooms, latitude: latitude, month: month)
                 advice.append(EnvironmentAdvice(
                     kind: .relocationDirectSunBurn,
                     roomID: room.id,
@@ -198,9 +238,9 @@ public enum EnvironmentAdvisor {
                 continue
             }
 
-            // 3. Recibe menos luz de la que necesita.
-            if lightRank(room.lightLevel) < lightRank(needs.minimumLight) {
-                let better = bestRoom(for: needs, excluding: room.id, in: rooms)
+            // 3. Recibe menos luz calculada de la que necesita.
+            if lightRank(effectiveLight) < lightRank(needs.minimumLight) {
+                let better = bestRoom(for: needs, excluding: room.id, in: rooms, latitude: latitude, month: month)
                 advice.append(EnvironmentAdvice(
                     kind: .relocationTooDark,
                     roomID: room.id,
@@ -215,23 +255,40 @@ public enum EnvironmentAdvisor {
     }
 
     /// Evalúa si mover una planta a una estancia concreta genera un aviso de incompatibilidad (@REQ-047).
-    public static func relocationWarning(for plant: Plant, movingTo room: Room) -> EnvironmentAdvice? {
+    public static func relocationWarning(
+        for plant: Plant,
+        movingTo room: Room,
+        latitude: Double = 40.42,
+        month: Int = 4
+    ) -> EnvironmentAdvice? {
         var preview = plant
         preview.roomID = room.id
+        if (room.placement == .outdoor) != preview.lightExposure.isOutdoor {
+            preview.lightExposure = PlantLightExposure.defaultValue(for: room.placement)
+        }
         let needs = SpeciesEnvironmentNeeds.forSpecies(plant.species.scientificName)
-        return relocationAdvice(rooms: [room], plants: [preview], needsByPlantID: [plant.id: needs]).first
+        return relocationAdvice(
+            rooms: [room],
+            plants: [preview],
+            needsByPlantID: [plant.id: needs],
+            latitude: latitude,
+            month: month
+        ).first
     }
 
     private static func bestRoom(
         for needs: SpeciesEnvironmentNeeds,
         excluding currentRoomID: UUID,
-        in rooms: [Room]
+        in rooms: [Room],
+        latitude: Double,
+        month: Int
     ) -> Room? {
         rooms.first { candidate in
             guard candidate.id != currentRoomID else { return false }
             if needs.indoorOnly && candidate.placement != .indoor { return false }
-            if !needs.toleratesDirectSun && candidate.lightLevel == .directSun { return false }
-            return lightRank(candidate.lightLevel) >= lightRank(needs.minimumLight)
+            let candidateLight = LightCalculator.roomBaselineLight(room: candidate, latitude: latitude, month: month)
+            if !needs.toleratesDirectSun && candidateLight == .directSun { return false }
+            return lightRank(candidateLight) >= lightRank(needs.minimumLight)
         }
     }
 

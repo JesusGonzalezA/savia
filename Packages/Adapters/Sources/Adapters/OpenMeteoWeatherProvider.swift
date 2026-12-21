@@ -61,7 +61,7 @@ public actor OpenMeteoWeatherProvider: WeatherProvider {
         components.queryItems = [
             URLQueryItem(name: "latitude", value: String(format: "%.2f", location.latitude)),
             URLQueryItem(name: "longitude", value: String(format: "%.2f", location.longitude)),
-            URLQueryItem(name: "current", value: "temperature_2m"),
+            URLQueryItem(name: "current", value: "temperature_2m,relative_humidity_2m"),
             URLQueryItem(name: "daily", value: "precipitation_sum,et0_fao_evapotranspiration,temperature_2m_min,temperature_2m_max"),
             URLQueryItem(name: "forecast_days", value: "2"),
             URLQueryItem(name: "timezone", value: "auto"),
@@ -86,7 +86,8 @@ public actor OpenMeteoWeatherProvider: WeatherProvider {
                 minTemperatureCelsius: decoded.daily.temperatureMin?.first,
                 maxTemperatureCelsius: decoded.daily.temperatureMax?.first,
                 expectedRainMillimetersTomorrow: rainTomorrow,
-                evapotranspirationMillimeters: et0
+                evapotranspirationMillimeters: et0,
+                relativeHumidityPercent: decoded.current.relativeHumidity2m
             )
             cachedByZone[location] = summary
             return summary
@@ -102,8 +103,10 @@ public actor OpenMeteoWeatherProvider: WeatherProvider {
 private struct OpenMeteoResponse: Decodable {
     struct Current: Decodable {
         let temperature2m: Double
+        let relativeHumidity2m: Double?
         enum CodingKeys: String, CodingKey {
             case temperature2m = "temperature_2m"
+            case relativeHumidity2m = "relative_humidity_2m"
         }
     }
 

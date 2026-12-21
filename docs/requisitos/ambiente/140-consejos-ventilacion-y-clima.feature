@@ -1,19 +1,25 @@
 # language: es
 # Issue: #28
 @REQ-140 @ambiente @dominio @milestone-M6
-Característica: Consejos de ventilación, heladas y olas de calor
+Característica: Consejos de ventilación, climatización activa, heladas y olas de calor
   Como dueño de plantas
-  Quiero recibir consejos de ambiente según mi estancia y la previsión meteorológica
-  Para proteger mis plantas del aire viciado, las heladas y el calor extremo
+  Quiero recibir consejos de ambiente según mi estancia, la posición de cada planta y la previsión meteorológica
+  Para proteger mis plantas del aire viciado, corrientes directas de calefacción o aire, heladas y calor extremo
 
-  Escenario: Recomendar ventilar una estancia interior con ventana y calefacción o aire
+  Escenario: Recomendar ventilar solo cuando la calefacción o el aire están activos
     Dado que tengo plantas en "Salón" (interior, con ventana que se puede abrir y con calefacción)
-    Cuando se evalúan los consejos de ambiente del día
+    Cuando la máxima exterior baja de 16 °C y se evalúan los consejos de ambiente del día
     Entonces se genera un consejo recomendando ventilar "Salón" unos minutos al día
+    Y cuando el tiempo exterior es templado (20 °C) no se genera ese consejo de ventilación
+
+  Escenario: Avisar si una planta está junto a la calefacción o bajo el aire activo
+    Dado que tengo "Moni" junto a la calefacción en "Salón" y "Potus" bajo el aire en "Estudio"
+    Cuando la máxima exterior baja de 16 °C se genera un aviso de proximidad a calefacción activa para "Moni"
+    Y cuando la máxima exterior supera los 27 °C se genera un aviso de proximidad a aire acondicionado activo para "Potus"
 
   Escenario: No recomendar ventilar una estancia sin ventana que se pueda abrir
     Dado que tengo plantas en "Pasillo" (interior, sin ventana que se pueda abrir y con calefacción)
-    Cuando se evalúan los consejos de ambiente del día
+    Cuando la máxima exterior baja de 16 °C se evalúan los consejos de ambiente del día
     Entonces no se genera ningún consejo de ventilación para "Pasillo"
 
   Escenario: Aviso de helada para plantas de exterior sensibles al frío
@@ -36,5 +42,5 @@ Característica: Consejos de ventilación, heladas y olas de calor
 
   Escenario: No duplicar el mismo consejo de ambiente en el mismo día
     Dado que tengo 4 plantas en "Salón" (interior, con ventana y calefacción)
-    Cuando se evalúan los consejos de ambiente del día
+    Cuando la máxima exterior baja de 16 °C se evalúan los consejos de ambiente del día
     Entonces el consejo de ventilar "Salón" aparece una sola vez para esa estancia

@@ -26,37 +26,39 @@ final class EnvironmentAdviceUITests: XCTestCase {
         app.buttons["Guardar casa"].tap()
         XCTAssertTrue(app.staticTexts["Mi piso"].waitForExistence(timeout: 5))
 
-        // Pasillo con poca luz, calefacción y ventana
+        // Pasillo con patio interior o toldo, calefacción y ventana
         app.buttons["Añadir estancia"].tap()
         let pasilloName = app.textFields["Nombre de la estancia"]
         XCTAssertTrue(pasilloName.waitForExistence(timeout: 5))
         pasilloName.tap()
         pasilloName.typeText("Pasillo\n")
-        app.buttons["Nivel de luz: Poca. Lejos de la ventana, se necesita luz para leer"].tap()
+        app.buttons["Despeje del cielo: Patio interior o toldo. Patio interior, toldo fijo o muy poca vista del cielo"].tap()
         app.switches["Calefacción"].tap()
         app.switches["Ventana que se puede abrir"].tap()
         app.buttons["Guardar estancia"].tap()
-        XCTAssertTrue(app.buttons["Pasillo, interior, poca luz, 0 plantas"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Pasillo, interior, patio interior o toldo, 0 plantas"].waitForExistence(timeout: 5))
 
-        // Terraza exterior sol directo
+        // Terraza exterior despejada orientada al sur (brújula)
         app.buttons["Añadir estancia"].tap()
         let terrazaName = app.textFields["Nombre de la estancia"]
         XCTAssertTrue(terrazaName.waitForExistence(timeout: 5))
         terrazaName.tap()
         terrazaName.typeText("Terraza\n")
         app.buttons["Exterior"].tap()
-        app.buttons["Nivel de luz: Sol directo. El sol da de lleno varias horas al día"].tap()
+        app.buttons["Medir con la brújula"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Sur (180°)'")).firstMatch.waitForExistence(timeout: 5))
         app.buttons["Guardar estancia"].tap()
-        XCTAssertTrue(app.buttons["Terraza, exterior, sol directo, 0 plantas"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Terraza, exterior, despejada, 0 plantas"].waitForExistence(timeout: 5))
 
-        // 2. Añadir Romero en Pasillo (mal ubicado) y Albahaca en Terraza (sensible a heladas)
-        addManualPlant(speciesChip: "Salvia rosmarinus (Romero)", customSpecies: nil, roomName: "Pasillo")
-        addManualPlant(speciesChip: nil, customSpecies: "Ocimum basilicum", roomName: "Terraza")
+        // 2. Añadir Romero en Pasillo (mal ubicado y junto a calefacción activa) y Albahaca en Terraza (sensible a heladas)
+        addManualPlant(speciesChip: "Salvia rosmarinus (Romero)", customSpecies: nil, roomName: "Pasillo", climateAccessibilityLabel: "Climatización: Junto a calefacción")
+        addManualPlant(speciesChip: nil, customSpecies: "Ocimum basilicum", roomName: "Terraza", climateAccessibilityLabel: nil)
 
         // 3. Verificar consejos en pantalla Hoy (@REQ-140, @REQ-141)
         app.tabBars.buttons["Hoy"].tap()
         XCTAssertTrue(app.staticTexts["Consejos"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Ventila Pasillo'")).firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'junto a la calefacción activa'")).firstMatch.exists)
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Aviso de helada'")).firstMatch.exists)
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Sugerencia: mover a Terraza'")).firstMatch.exists)
 
@@ -74,7 +76,7 @@ final class EnvironmentAdviceUITests: XCTestCase {
     }
 
     @MainActor
-    private func addManualPlant(speciesChip: String?, customSpecies: String?, roomName: String) {
+    private func addManualPlant(speciesChip: String?, customSpecies: String?, roomName: String, climateAccessibilityLabel: String? = nil) {
         app.tabBars.buttons["Plantas"].tap()
         XCTAssertTrue(app.buttons["Añadir planta"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Añadir planta"].firstMatch.tap()
@@ -90,6 +92,11 @@ final class EnvironmentAdviceUITests: XCTestCase {
         }
 
         app.buttons["Estancia: \(roomName)"].tap()
+        if let climateAccessibilityLabel {
+            let climateButton = app.buttons[climateAccessibilityLabel]
+            XCTAssertTrue(climateButton.waitForExistence(timeout: 3))
+            climateButton.tap()
+        }
         app.buttons["Guardar planta"].tap()
         XCTAssertFalse(app.navigationBars["Añadir planta"].waitForExistence(timeout: 2))
     }

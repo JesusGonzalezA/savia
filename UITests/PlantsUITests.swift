@@ -125,17 +125,18 @@ final class PlantsUITests: XCTestCase {
         let salonName = app.textFields["Nombre de la estancia"]
         XCTAssertTrue(salonName.waitForExistence(timeout: 5))
         salonName.tap()
-        salonName.typeText("Salón")
+        salonName.typeText("Salón\n")
+        app.buttons["Despeje del cielo: Patio interior o toldo. Patio interior, toldo fijo o muy poca vista del cielo"].tap()
         app.buttons["Guardar estancia"].tap()
-        XCTAssertTrue(app.buttons["Salón, interior, luz media, 0 plantas"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Salón, interior, patio interior o toldo, 0 plantas"].waitForExistence(timeout: 5))
 
         app.buttons["Añadir estancia"].tap()
         let terrazaName = app.textFields["Nombre de la estancia"]
         XCTAssertTrue(terrazaName.waitForExistence(timeout: 5))
         terrazaName.tap()
-        terrazaName.typeText("Terraza")
+        terrazaName.typeText("Terraza\n")
         app.buttons["Exterior"].tap()
         app.buttons["Guardar estancia"].tap()
-        XCTAssertTrue(app.buttons["Terraza, exterior, luz media, 0 plantas"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Terraza, exterior, despejada, 0 plantas"].waitForExistence(timeout: 5))
     }
 }

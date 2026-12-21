@@ -16,12 +16,25 @@ struct SwiftDataRepositoryTests {
         try await repo.createHouse(house)
         #expect(await repo.fetchHouse()?.name == "Mi piso")
 
-        let salon = try Room(name: "Salón", placement: .indoor, lightLevel: .bright, hasHeating: true)
-        let terraza = try Room(name: "Terraza", placement: .outdoor, lightLevel: .directSun)
+        let salon = try Room(
+            name: "Salón",
+            placement: .indoor,
+            orientation: .south,
+            skyObstruction: .openSky,
+            hasHeating: true,
+            heatingTemperatureCelsius: 23,
+            coolingTemperatureCelsius: 25
+        )
+        let terraza = try Room(name: "Terraza", placement: .outdoor, orientation: .south, skyObstruction: .openSky)
         try await repo.addRoom(salon)
         try await repo.addRoom(terraza)
 
-        let duplicate = try Room(name: "salón", placement: .indoor, lightLevel: .medium)
+        let storedSalon = try #require(await repo.fetchRooms().first { $0.id == salon.id })
+        #expect(storedSalon.skyObstruction == .openSky)
+        #expect(storedSalon.heatingTemperatureCelsius == 23)
+        #expect(storedSalon.coolingTemperatureCelsius == 25)
+
+        let duplicate = try Room(name: "salón", placement: .indoor)
         await #expect(throws: RoomValidationError.duplicateName(existing: "Salón")) {
             try await repo.addRoom(duplicate)
         }
@@ -31,7 +44,10 @@ struct SwiftDataRepositoryTests {
         var moni = try Plant(
             species: try Species(scientificName: "Monstera deliciosa", commonName: "Costilla de Adán"),
             nickname: "Moni",
-            roomID: salon.id
+            roomID: salon.id,
+            lightExposure: .windowSill,
+            lightCalibration: .brighter,
+            climateExposure: .nearHeating
         )
         try await repo.addPlant(moni)
 
@@ -43,10 +59,15 @@ struct SwiftDataRepositoryTests {
         #expect(stored.nickname == "Moni")
         #expect(stored.lastWateredAt != nil)
         #expect(stored.nextWateringDate != nil)
+        #expect(stored.lightExposure == .windowSill)
+        #expect(stored.lightCalibration == .brighter)
+        #expect(stored.climateExposure == .nearHeating)
 
         try await repo.deleteRoom(id: salon.id, strategy: .movePlants(toRoom: terraza.id))
         #expect(await repo.fetchRooms().count == 1)
-        #expect(await repo.fetchPlants(inRoom: terraza.id).count == 1)
+        let movedPlant = try #require(await repo.fetchPlants(inRoom: terraza.id).first)
+        #expect(movedPlant.lightExposure == .outdoorFullSky)
+        #expect(movedPlant.climateExposure == .away)
 
         let diagResult = DiagnosisResult(
             primaryHypothesis: "Probable exceso de riego",

@@ -95,13 +95,13 @@ public struct TodayTabView: View {
                     Text(house.location.zoneLabel)
                         .font(SaviaTypography.bodyStrong)
                         .foregroundStyle(SaviaColor.text)
-                    Text(
-                        rainExpected
-                            ? "Lluvia prevista mañana · \(Int(weather.expectedRainMillimetersTomorrow.rounded())) l/m²"
-                            : "Sin lluvia significativa prevista"
-                    )
-                    .font(SaviaTypography.subhead)
-                    .foregroundStyle(rainExpected ? SaviaColor.water : SaviaColor.textMuted)
+                    let rainText = rainExpected
+                        ? "Lluvia prevista mañana · \(Int(weather.expectedRainMillimetersTomorrow.rounded())) l/m²"
+                        : "Sin lluvia significativa prevista"
+                    let humidityText = weather.relativeHumidityPercent.map { " · \(Int($0.rounded()))% humedad" } ?? ""
+                    Text("\(rainText)\(humidityText)")
+                        .font(SaviaTypography.subhead)
+                        .foregroundStyle(rainExpected ? SaviaColor.water : SaviaColor.textMuted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -229,7 +229,7 @@ public struct TodayTabView: View {
 
     private func bannerVariant(for kind: EnvironmentAdviceKind) -> SaviaBanner.Variant {
         switch kind {
-        case .frostWarning, .heatwaveWarning: .warning
+        case .frostWarning, .heatwaveWarning, .nearActiveHeating, .underActiveAC: .warning
         case .ventilateRoom: .tip
         default: .info
         }
@@ -238,6 +238,8 @@ public struct TodayTabView: View {
     private func adviceTitle(for kind: EnvironmentAdviceKind) -> String {
         switch kind {
         case .ventilateRoom: "Ventilación"
+        case .nearActiveHeating: "Junto a calefacción activa"
+        case .underActiveAC: "Bajo aire acondicionado activo"
         case .frostWarning: "Aviso de helada"
         case .heatwaveWarning: "Ola de calor"
         case .relocationTooDark: "Poca luz"
@@ -249,7 +251,8 @@ public struct TodayTabView: View {
     private func adviceIcon(for kind: EnvironmentAdviceKind) -> String {
         switch kind {
         case .ventilateRoom: "wind"
-        case .frostWarning: "snowflake"
+        case .nearActiveHeating: "flame"
+        case .underActiveAC, .frostWarning: "snowflake"
         case .heatwaveWarning: "thermometer.sun.fill"
         default: "sun.max"
         }

@@ -65,47 +65,54 @@ final class HouseAndRoomsUITests: XCTestCase {
     func testCreateEditAndDeleteRooms() {
         createHouseUsingCurrentLocation(name: "Mi piso")
 
-        // @REQ-020 Crear estancia interior
+        // @REQ-020 Crear estancia interior midiendo orientación con la brújula
         app.buttons["Añadir estancia"].tap()
         let nameField = app.textFields["Nombre de la estancia"]
         XCTAssertTrue(nameField.waitForExistence(timeout: 5))
         nameField.tap()
         nameField.typeText("Salón\n")
 
-        app.buttons["Nivel de luz: Mucha. Junto a una ventana muy luminosa"].tap()
-        app.buttons["Orientación: Sur"].tap()
+        let compassButton = app.buttons["Medir con la brújula"]
+        XCTAssertTrue(compassButton.waitForExistence(timeout: 5))
+        compassButton.tap()
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Sur (180°)'")).firstMatch.waitForExistence(timeout: 5))
+
+        app.buttons["Despeje del cielo: Despejada. Sin edificios ni obstáculos altos delante"].tap()
         app.switches["Calefacción"].tap()
+        XCTAssertTrue(app.buttons["Subir temperatura de calefacción"].waitForExistence(timeout: 3))
+        app.buttons["Subir temperatura de calefacción"].tap()
         app.buttons["Guardar estancia"].tap()
 
-        XCTAssertTrue(app.buttons["Salón, interior, mucha luz, 0 plantas"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Salón, interior, despejada, 0 plantas"].waitForExistence(timeout: 5))
 
-        // @REQ-020 Crear estancia exterior sin preguntas de climatización interior
+        // @REQ-020 Crear estancia exterior sin preguntas de climatización ni humedad manual
         app.buttons["Añadir estancia"].tap()
         let outdoorName = app.textFields["Nombre de la estancia"]
         XCTAssertTrue(outdoorName.waitForExistence(timeout: 5))
         outdoorName.tap()
-        outdoorName.typeText("Terraza")
+        outdoorName.typeText("Terraza\n")
         app.buttons["Exterior"].tap()
         XCTAssertFalse(app.switches["Calefacción"].exists)
-        app.buttons["Nivel de luz: Sol directo. El sol da de lleno varias horas al día"].tap()
+        XCTAssertFalse(app.staticTexts["Humedad percibida (opcional)"].exists)
         app.buttons["Guardar estancia"].tap()
 
-        XCTAssertTrue(app.buttons["Terraza, exterior, sol directo, 0 plantas"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Terraza, exterior, despejada, 0 plantas"].waitForExistence(timeout: 5))
 
         // @REQ-022 Editar estancia
-        app.buttons["Salón, interior, mucha luz, 0 plantas"].tap()
-        XCTAssertTrue(app.buttons["Nivel de luz: Media. Claridad todo el día, pero el sol no llega directo"].waitForExistence(timeout: 5))
-        app.buttons["Nivel de luz: Media. Claridad todo el día, pero el sol no llega directo"].tap()
+        app.buttons["Salón, interior, despejada, 0 plantas"].tap()
+        let courtyardOption = app.buttons["Despeje del cielo: Patio interior o toldo. Patio interior, toldo fijo o muy poca vista del cielo"]
+        XCTAssertTrue(courtyardOption.waitForExistence(timeout: 5))
+        courtyardOption.tap()
         app.buttons["Guardar cambios"].tap()
 
-        XCTAssertTrue(app.buttons["Salón, interior, luz media, 0 plantas"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Salón, interior, patio interior o toldo, 0 plantas"].waitForExistence(timeout: 5))
 
         // @REQ-023 Borrar estancia vacía
-        app.buttons["Terraza, exterior, sol directo, 0 plantas"].tap()
+        app.buttons["Terraza, exterior, despejada, 0 plantas"].tap()
         app.buttons["Borrar estancia"].tap()
         app.sheets.buttons["Borrar estancia"].tap()
 
-        XCTAssertFalse(app.buttons["Terraza, exterior, sol directo, 0 plantas"].waitForExistence(timeout: 2))
+        XCTAssertFalse(app.buttons["Terraza, exterior, despejada, 0 plantas"].waitForExistence(timeout: 2))
     }
 
     @MainActor
