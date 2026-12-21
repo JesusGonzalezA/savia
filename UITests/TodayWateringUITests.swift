@@ -18,8 +18,17 @@ final class TodayWateringUITests: XCTestCase {
         addManualPlant(suggestion: "Monstera deliciosa (Costilla de Adán)", nickname: "Monsti", roomName: "Salón")
 
         app.tabBars.buttons["Hoy"].tap()
-        XCTAssertTrue(app.staticTexts["Regar hoy · 1"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Invierno' OR label CONTAINS 'Primavera' OR label CONTAINS 'Verano' OR label CONTAINS 'Otoño'")).firstMatch.exists)
+        let wateringHeader = app.staticTexts["Regar hoy · 1"]
+        XCTAssertTrue(wateringHeader.waitForExistence(timeout: 5))
+        // Verifica que el contenido de Hoy encaja en el ancho de pantalla sin desbordar.
+        let screenWidth = app.frame.width
+        XCTAssertGreaterThanOrEqual(wateringHeader.frame.minX, 0)
+        XCTAssertLessThanOrEqual(wateringHeader.frame.maxX, screenWidth + 1)
+        let calendarTabButton = app.buttons["Vista Calendario"]
+        XCTAssertGreaterThanOrEqual(calendarTabButton.frame.minX, 0)
+        XCTAssertLessThanOrEqual(calendarTabButton.frame.maxX, screenWidth + 1)
+        let heroWeather = app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Invierno' OR label CONTAINS 'Primavera' OR label CONTAINS 'Verano' OR label CONTAINS 'Otoño'")).firstMatch
+        XCTAssertTrue(heroWeather.exists)
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'iluminada'")).firstMatch.exists)
         XCTAssertTrue(app.staticTexts["Monsti"].exists)
         XCTAssertTrue(app.staticTexts["Salón"].exists)

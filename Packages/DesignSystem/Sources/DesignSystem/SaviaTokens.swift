@@ -41,6 +41,14 @@ public enum SaviaColor: Sendable {
     public static let border = adaptive(light: 0xDFD4BE, dark: 0x2F4035)
     public static let borderStrong = adaptive(light: 0xC4B497, dark: 0x465E4F)
 
+    public static let soilBase = adaptive(light: 0x2A1D14, dark: 0x17100B)
+    public static let onSoil = adaptive(light: 0xFAF3E6, dark: 0xFAF3E6)
+    public static let onSoilMuted = adaptive(light: 0xD9C8B2, dark: 0xD9C8B2)
+
+    public static let hankoRed = adaptive(light: 0xC8281E, dark: 0xC8281E)
+    public static let hankoPaper = adaptive(light: 0xFFF9F0, dark: 0xFFF9F0)
+    public static let leafHighlight = adaptive(light: 0x4CD462, dark: 0x7AE888)
+
     fileprivate static func hex(_ value: UInt32) -> Color {
         Color(
             red: Double((value >> 16) & 0xFF) / 255.0,

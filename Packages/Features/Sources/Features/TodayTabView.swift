@@ -10,9 +10,12 @@ public enum TodayDisplayMode: String, CaseIterable, Sendable {
 public struct TodayTabView: View {
     @Bindable private var store: GardenStore
     @State private var displayMode: TodayDisplayMode = .today
+    @State private var showingCreateHouse = false
     @State private var reviewTarget: DiagnosisRecord?
     @State private var doctorPlantTarget: Plant?
     @State private var moistureCheckTarget: WateringTask?
+    @State private var waterCelebrationTrigger = 0
+    @State private var isCelebratingWater = false
 
     public init(store: GardenStore) {
         self.store = store
@@ -21,32 +24,41 @@ public struct TodayTabView: View {
     public var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                VStack(alignment: .leading, spacing: 0) {
                     if let house = store.house {
                         weatherCard(house: house)
-                        dailyProgressCard
-                        modeSelector
-                        if displayMode == .today {
-                            followUpsSection
-                            wateringSections
-                            careRecommendationsSection
-                            adviceSection
-                        } else {
-                            WateringCalendarView(store: store)
+
+                        SaviaSoilGround(waterPulseTrigger: waterCelebrationTrigger) {
+                            VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                                modeSelector
+                                if displayMode == .today {
+                                    followUpsSection
+                                    wateringSections
+                                    careRecommendationsSection
+                                    adviceSection
+                                } else {
+                                    WateringCalendarView(store: store, usesSoilBackground: true)
+                                }
+                            }
+                            .padding(.horizontal, SaviaSpacing.lg)
+                            .padding(.top, SaviaSpacing.xl)
+                            .padding(.bottom, SaviaSpacing.xxl)
+                            .frame(maxWidth: .infinity, minHeight: 540, alignment: .topLeading)
                         }
                     } else {
-                        SaviaEmptyState(
-                            icon: "house",
-                            title: "Bienvenido a Savia",
-                            message: "Empieza registrando tu casa en la pestaña Casa para recibir consejos de riego adaptados a tu clima.",
-                            mood: .happy
-                        )
+                        welcomeOnboarding
                     }
                 }
-                .padding(SaviaSpacing.lg)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(SaviaColor.bg)
-            .navigationTitle("Hoy")
+            .background(SaviaColor.soilBase)
+            .ignoresSafeArea(edges: .top)
+            #if os(iOS)
+            .toolbar(.hidden, for: .navigationBar)
+            #endif
+            .sheet(isPresented: $showingCreateHouse) {
+                HouseFormSheet(store: store, existingHouse: nil)
+            }
             .sheet(item: $reviewTarget) { record in
                 FollowUpReviewSheet(store: store, record: record) {
                     doctorPlantTarget = store.plant(for: record.plantID)
@@ -60,6 +72,79 @@ public struct TodayTabView: View {
             }
         }
     }
+
+    // MARK: - Direct House Onboarding
+
+    private var welcomeOnboarding: some View {
+        let atmosphere = store.currentAtmosphere()
+        let seasonTheme: SaviaSeasonTheme = mapSeason(atmosphere.season)
+        let period: SaviaSkyPeriod = mapPeriod(atmosphere.timeOfDay)
+
+        return VStack(alignment: .leading, spacing: 0) {
+            SaviaSkyHero(
+                zoneLabel: "Savia",
+                greeting: "Tu jardín empieza aquí",
+                period: period,
+                periodLabel: atmosphere.timeOfDay.displayName,
+                periodIcon: atmosphere.timeOfDay.icon,
+                seasonTheme: seasonTheme,
+                seasonLabel: atmosphere.seasonDisplayName,
+                seasonIcon: atmosphere.seasonIcon,
+                moonLabel: atmosphere.moon.phase.displayName,
+                moonSymbol: atmosphere.moon.phase.sfSymbol,
+                moonIlluminationPercent: atmosphere.moon.illuminationPercent,
+                moonTip: atmosphere.moon.phase.gardeningTip,
+                temperatureCelsius: 19,
+                minTemperatureCelsius: 11,
+                maxTemperatureCelsius: 23,
+                humidityPercent: nil,
+                rainMillimeters: 0,
+                mascotMood: .happy
+            )
+
+            SaviaSoilGround {
+                VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
+                    VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                        Text("Tu jardín empieza aquí")
+                            .font(SaviaTypography.title)
+                            .foregroundStyle(SaviaColor.onSoil)
+                        Text("Registra tu casa para calcular el riego y el ambiente según tu clima local.")
+                            .font(SaviaTypography.subhead)
+                            .foregroundStyle(SaviaColor.onSoilMuted)
+                    }
+
+                    SaviaCard {
+                        VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+                            HStack(spacing: SaviaSpacing.sm) {
+                                Image(systemName: "lock.shield.fill")
+                                    .font(SaviaTypography.title)
+                                    .foregroundStyle(SaviaColor.primary)
+                                    .accessibilityHidden(true)
+                                Text("Privacidad primero")
+                                    .font(SaviaTypography.bodyStrong)
+                                    .foregroundStyle(SaviaColor.text)
+                            }
+                            Text("Solo guardamos tu zona aproximada (~1 km), nunca tu dirección exacta.")
+                                .font(SaviaTypography.subhead)
+                                .foregroundStyle(SaviaColor.textMuted)
+
+                            SaviaButton("Crear mi casa", icon: "house.fill", fullWidth: true) {
+                                showingCreateHouse = true
+                            }
+                        }
+                    }
+
+                    Spacer(minLength: SaviaSpacing.xxxl)
+                }
+                .padding(.horizontal, SaviaSpacing.lg)
+                .padding(.top, SaviaSpacing.xl)
+                .padding(.bottom, SaviaSpacing.xxl)
+                .frame(maxWidth: .infinity, minHeight: 540, alignment: .topLeading)
+            }
+        }
+    }
+
+    // MARK: - Mode Selector
 
     private var modeSelector: some View {
         HStack(spacing: SaviaSpacing.sm) {
@@ -83,13 +168,15 @@ public struct TodayTabView: View {
         }
     }
 
+    // MARK: - Follow Ups
+
     @ViewBuilder
     private var followUpsSection: some View {
         if !store.dueFollowUps.isEmpty {
             VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
                 Text("Seguimientos pendientes")
                     .font(SaviaTypography.headline)
-                    .foregroundStyle(SaviaColor.text)
+                    .foregroundStyle(SaviaColor.onSoil)
 
                 ForEach(store.dueFollowUps) { record in
                     let name = store.displayName(forPlantID: record.plantID)
@@ -116,6 +203,8 @@ public struct TodayTabView: View {
         }
     }
 
+    // MARK: - Illustrated Kyoto Hero
+
     @ViewBuilder
     private func weatherCard(house: House) -> some View {
         let weather = store.weather ?? DailyWeatherSummary(
@@ -124,33 +213,20 @@ public struct TodayTabView: View {
             evapotranspirationMillimeters: 2.5
         )
         let atmosphere = store.currentAtmosphere()
-        let period: SaviaSkyPeriod = switch atmosphere.timeOfDay {
-        case .dawn: .dawn
-        case .morning: .morning
-        case .afternoon: .afternoon
-        case .dusk: .dusk
-        case .night: .night
-        }
-        let seasonTheme: SaviaSeasonTheme = switch atmosphere.season {
-        case .spring: .spring
-        case .summer: .summer
-        case .autumn: .autumn
-        case .winter: .winter
-        }
         let mood: SaviaSproutMascot.Mood = {
+            if isCelebratingWater { return .celebrating }
             if atmosphere.timeOfDay == .night { return .sleepy }
-            if store.plants.isEmpty { return .curious }
-            if store.todayPlan.dueToday.isEmpty { return .celebrating }
-            return .watering
+            if !store.todayPlan.dueToday.isEmpty { return .thirsty }
+            return .happy
         }()
 
         SaviaSkyHero(
             zoneLabel: house.location.zoneLabel,
             greeting: atmosphere.timeOfDay.greeting,
-            period: period,
+            period: mapPeriod(atmosphere.timeOfDay),
             periodLabel: atmosphere.timeOfDay.displayName,
             periodIcon: atmosphere.timeOfDay.icon,
-            seasonTheme: seasonTheme,
+            seasonTheme: mapSeason(atmosphere.season),
             seasonLabel: atmosphere.seasonDisplayName,
             seasonIcon: atmosphere.seasonIcon,
             moonLabel: atmosphere.moon.phase.displayName,
@@ -162,32 +238,12 @@ public struct TodayTabView: View {
             maxTemperatureCelsius: Int(weather.maxTemperatureCelsius.rounded()),
             humidityPercent: weather.relativeHumidityPercent.map { Int($0.rounded()) },
             rainMillimeters: weather.expectedRainMillimetersTomorrow,
-            mascotMood: mood
+            mascotMood: mood,
+            celebrationTrigger: waterCelebrationTrigger
         )
     }
 
-    @ViewBuilder
-    private var dailyProgressCard: some View {
-        let done = store.wateredTodayCount()
-        let total = done + store.todayPlan.dueToday.count
-        if !store.plants.isEmpty && total > 0 {
-            let ratio = Double(done) / Double(total)
-            SaviaCard(isCompact: true) {
-                VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
-                    HStack {
-                        Text(done == total ? "¡Todas regadas hoy!" : "Riego de hoy")
-                            .font(SaviaTypography.bodyStrong)
-                            .foregroundStyle(SaviaColor.text)
-                        Spacer()
-                        Text("\(done) de \(total)")
-                            .font(SaviaTypography.caption)
-                            .foregroundStyle(SaviaColor.primary)
-                    }
-                    SaviaProgressBar(value: ratio, label: "Progreso diario de riego")
-                }
-            }
-        }
-    }
+    // MARK: - Watering Sections
 
     @ViewBuilder
     private var wateringSections: some View {
@@ -196,7 +252,8 @@ public struct TodayTabView: View {
             SaviaEmptyState(
                 icon: "leaf",
                 title: "Aún no tienes plantas",
-                message: "Añade tu primera planta en la pestaña Plantas para ver cuándo y cuánto regarla."
+                message: "Añade tu primera planta en la pestaña Plantas para ver cuándo y cuánto regarla.",
+                mood: .happy
             )
         } else if plan.dueToday.isEmpty && plan.postponedByRain.isEmpty {
             SaviaEmptyState(
@@ -207,15 +264,26 @@ public struct TodayTabView: View {
             )
         } else {
             if !plan.dueToday.isEmpty {
-                VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                    HStack {
+                VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+                    HStack(alignment: .center, spacing: SaviaSpacing.sm) {
                         Text("Regar hoy · \(plan.dueToday.count)")
                             .font(SaviaTypography.headline)
-                            .foregroundStyle(SaviaColor.text)
+                            .foregroundStyle(SaviaColor.onSoil)
+                            .shadow(color: .black.opacity(0.45), radius: 3, x: 0, y: 1)
+
                         Spacer()
+
                         if plan.dueToday.count > 1 {
-                            SaviaButton("Marcar todos", variant: .secondary, size: .compact, icon: "checkmark.circle") {
-                                Task { try? await store.markAllDueTodayWatered() }
+                            SaviaLeafActionButton(
+                                "Regar todas",
+                                icon: "drop.fill",
+                                isSecondary: false,
+                                showLeafAccent: true
+                            ) {
+                                Task {
+                                    try? await store.markAllDueTodayWatered()
+                                    triggerWaterCelebration()
+                                }
                             }
                             .accessibilityLabel("Marcar todos los riegos de hoy como hechos")
                         }
@@ -231,7 +299,7 @@ public struct TodayTabView: View {
                 VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
                     Text("Puedes saltártelo")
                         .font(SaviaTypography.headline)
-                        .foregroundStyle(SaviaColor.text)
+                        .foregroundStyle(SaviaColor.onSoil)
 
                     ForEach(plan.postponedByRain) { task in
                         wateringRow(task: task, postponed: true)
@@ -243,40 +311,61 @@ public struct TodayTabView: View {
 
     private func wateringRow(task: WateringTask, postponed: Bool) -> some View {
         SaviaCard(isCompact: true) {
-            HStack(spacing: SaviaSpacing.sm) {
-                NavigationLink {
-                    PlantDetailView(store: store, plantID: task.plantID)
-                } label: {
-                    VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
-                        Text(task.plantDisplayName)
-                            .font(SaviaTypography.bodyStrong)
-                            .foregroundStyle(SaviaColor.text)
-                        Text(postponed ? "\(task.roomName) · \(task.postponeReason ?? "Previsión de lluvia")" : task.roomName)
-                            .font(SaviaTypography.subhead)
-                            .foregroundStyle(SaviaColor.textMuted)
-                        if !postponed {
+            HStack(alignment: .center, spacing: SaviaSpacing.sm) {
+                VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                    NavigationLink {
+                        PlantDetailView(store: store, plantID: task.plantID)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(task.plantDisplayName)
+                                .font(SaviaTypography.bodyStrong)
+                                .foregroundStyle(SaviaColor.text)
+                            Text(postponed ? "\(task.roomName) · \(task.postponeReason ?? "Previsión de lluvia")" : task.roomName)
+                                .font(SaviaTypography.subhead)
+                                .foregroundStyle(SaviaColor.textMuted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if !postponed {
+                        HStack(spacing: SaviaSpacing.xs) {
                             SaviaBadge("\(task.amountMilliliters) ml", tone: .water, icon: "drop.fill")
+
+                            Button {
+                                moistureCheckTarget = task
+                            } label: {
+                                Text("¿Húmeda?")
+                                    .font(SaviaTypography.caption)
+                                    .foregroundStyle(SaviaColor.water)
+                                    .padding(.horizontal, SaviaSpacing.sm)
+                                    .padding(.vertical, 5)
+                                    .background(SaviaColor.waterTint, in: Capsule())
+                                    .overlay {
+                                        Capsule()
+                                            .strokeBorder(SaviaColor.water.opacity(0.45), lineWidth: 1)
+                                    }
+                                    .frame(minHeight: SaviaTouchTarget.minSize)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Comprobar sustrato de \(task.plantDisplayName)")
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                if !postponed {
-                    SaviaButton("Tierra", variant: .ghost, size: .compact, icon: "hand.point.up") {
-                        moistureCheckTarget = task
-                    }
-                    .accessibilityLabel("Comprobar sustrato de \(task.plantDisplayName)")
-                }
-
-                SaviaButton(
-                    "Hecho",
-                    variant: postponed ? .secondary : .primary,
-                    size: .compact,
-                    icon: "checkmark"
+                SaviaLeafActionButton(
+                    "Regada",
+                    icon: "checkmark",
+                    isSecondary: postponed,
+                    showLeafAccent: !postponed
                 ) {
-                    Task { try? await store.markWatered(plantID: task.plantID) }
+                    Task {
+                        try? await store.markWatered(plantID: task.plantID)
+                        triggerWaterCelebration()
+                    }
                 }
                 .accessibilityLabel(
                     postponed
@@ -287,13 +376,15 @@ public struct TodayTabView: View {
         }
     }
 
+    // MARK: - Care & Advice
+
     @ViewBuilder
     private var careRecommendationsSection: some View {
         if !store.careRecommendations.isEmpty {
             VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
                 Text("Abono y prevención")
                     .font(SaviaTypography.headline)
-                    .foregroundStyle(SaviaColor.text)
+                    .foregroundStyle(SaviaColor.onSoil)
 
                 ForEach(store.careRecommendations) { rec in
                     SaviaCard(isCompact: true) {
@@ -333,7 +424,7 @@ public struct TodayTabView: View {
             VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
                 Text("Consejos")
                     .font(SaviaTypography.headline)
-                    .foregroundStyle(SaviaColor.text)
+                    .foregroundStyle(SaviaColor.onSoil)
 
                 ForEach(Array(combined.enumerated()), id: \.offset) { _, item in
                     let fullMessage: String = {
@@ -362,6 +453,39 @@ public struct TodayTabView: View {
                     }
                 }
             }
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func triggerWaterCelebration() {
+        waterCelebrationTrigger += 1
+        isCelebratingWater = true
+        let currentTrigger = waterCelebrationTrigger
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(1500))
+            if waterCelebrationTrigger == currentTrigger {
+                isCelebratingWater = false
+            }
+        }
+    }
+
+    private func mapPeriod(_ timeOfDay: TimeOfDay) -> SaviaSkyPeriod {
+        switch timeOfDay {
+        case .dawn: .dawn
+        case .morning: .morning
+        case .afternoon: .afternoon
+        case .dusk: .dusk
+        case .night: .night
+        }
+    }
+
+    private func mapSeason(_ season: Season) -> SaviaSeasonTheme {
+        switch season {
+        case .spring: .spring
+        case .summer: .summer
+        case .autumn: .autumn
+        case .winter: .winter
         }
     }
 

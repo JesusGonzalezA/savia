@@ -24,6 +24,7 @@ public struct SaviaCard<Content: View>: View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(isCompact ? SaviaSpacing.md : SaviaSpacing.lg)
+            .background(backgroundColor, in: RoundedRectangle(cornerRadius: SaviaRadius.lg, style: .continuous))
             .background {
                 if depth > 0 {
                     RoundedRectangle(cornerRadius: SaviaRadius.lg, style: .continuous)
@@ -31,7 +32,6 @@ public struct SaviaCard<Content: View>: View {
                         .offset(y: depth)
                 }
             }
-            .background(backgroundColor, in: RoundedRectangle(cornerRadius: SaviaRadius.lg, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: SaviaRadius.lg, style: .continuous)
                     .strokeBorder(borderColor, lineWidth: borderWidth)

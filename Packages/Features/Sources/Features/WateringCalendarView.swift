@@ -6,6 +6,7 @@ import SwiftUI
 /// Muestra cada día con icono de gota y contador (sin depender solo del color) y detalle al tocarlo.
 struct WateringCalendarView: View {
     let store: GardenStore
+    let usesSoilBackground: Bool
 
     @State private var displayedMonth: Date
     @State private var selectedDate: Date
@@ -19,8 +20,9 @@ struct WateringCalendarView: View {
 
     private let weekdaySymbols = ["L", "M", "X", "J", "V", "S", "D"]
 
-    init(store: GardenStore) {
+    init(store: GardenStore, usesSoilBackground: Bool = false) {
         self.store = store
+        self.usesSoilBackground = usesSoilBackground
         let cal = Calendar(identifier: .gregorian)
         let today = cal.startOfDay(for: Date())
         _displayedMonth = State(initialValue: today)
@@ -159,7 +161,7 @@ struct WateringCalendarView: View {
         VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
             Text(isToday ? "Hoy · \(formattedDate(selectedDate))" : formattedDate(selectedDate))
                 .font(SaviaTypography.headline)
-                .foregroundStyle(SaviaColor.text)
+                .foregroundStyle(usesSoilBackground ? SaviaColor.onSoil : SaviaColor.text)
 
             if events.isEmpty {
                 SaviaCard(isCompact: true, isSubtle: true) {

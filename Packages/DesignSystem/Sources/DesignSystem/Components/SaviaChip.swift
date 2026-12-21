@@ -48,6 +48,10 @@ public struct SaviaChip: View {
         .foregroundStyle(isSelected ? SaviaColor.onPrimary : SaviaColor.text)
         .padding(.horizontal, SaviaSpacing.md)
         .padding(.vertical, SaviaSpacing.sm)
+        .background(
+            isSelected ? SaviaColor.primary : SaviaColor.surface,
+            in: Capsule()
+        )
         .background {
             if depth > 0 {
                 Capsule()
@@ -55,10 +59,6 @@ public struct SaviaChip: View {
                     .offset(y: depth)
             }
         }
-        .background(
-            isSelected ? SaviaColor.primary : SaviaColor.surface,
-            in: Capsule()
-        )
         .overlay {
             Capsule()
                 .strokeBorder(

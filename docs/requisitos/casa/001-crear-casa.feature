@@ -6,6 +6,12 @@ Característica: Crear mi casa con su ubicación
   Quiero registrar mi casa y dónde está
   Para que la app tenga en cuenta el clima de mi zona al cuidar mis plantas
 
+  Escenario: La primera apertura permite crear mi casa directamente sin cambiar de pestaña
+    Dado que todavía no tengo ninguna casa registrada
+    Cuando abro la aplicación
+    Entonces veo la bienvenida de Savia con el botón "Crear mi casa"
+    Y puedo completar el alta de mi casa sin ir a la pestaña "Casa"
+
   Escenario: Creo mi casa usando mi ubicación actual
     Dado que todavía no tengo ninguna casa registrada
     Y que estoy en Madrid

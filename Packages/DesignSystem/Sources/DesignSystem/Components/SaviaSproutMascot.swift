@@ -1,9 +1,12 @@
 import SwiftUI
 
-/// Mascota botánica propia de Savia (maceta de terracota con brote vivo y expresiones).
+/// Mascota oficial de Savia: Monsti (espíritu *Monstera deliciosa* ilustrado).
+/// Respira de forma orgánica, cambia de expresión según el estado real del jardín
+/// y realiza un breve salto alegre al registrar un riego.
 public struct SaviaSproutMascot: View {
     public enum Mood: Sendable {
         case happy
+        case thirsty
         case watering
         case celebrating
         case sleepy
@@ -12,109 +15,73 @@ public struct SaviaSproutMascot: View {
 
     private let mood: Mood
     private let size: CGFloat
+    private let celebrationTrigger: Int
 
-    public init(mood: Mood = .happy, size: CGFloat = 72) {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hopOffset: CGFloat = 0
+    @State private var hopScale: CGFloat = 1
+
+    public init(
+        mood: Mood = .happy,
+        size: CGFloat = 96,
+        celebrationTrigger: Int = 0
+    ) {
         self.mood = mood
         self.size = size
+        self.celebrationTrigger = celebrationTrigger
+    }
+
+    private var assetName: String {
+        switch mood {
+        case .celebrating:
+            "monsti_celebrating"
+        case .thirsty, .watering:
+            "monsti_thirsty"
+        case .sleepy:
+            "monsti_sleeping"
+        case .happy, .curious:
+            "monsti_happy"
+        }
+    }
+
+    private var isAnimationPaused: Bool {
+        reduceMotion || ProcessInfo.processInfo.arguments.contains("UITEST_MODE")
     }
 
     public var body: some View {
-        ZStack {
-            // Hojas del brote
-            Ellipse()
-                .fill(SaviaColor.primary)
-                .frame(width: size * 0.34, height: size * 0.19)
-                .rotationEffect(.degrees(mood == .celebrating ? -38 : (mood == .sleepy ? -15 : -28)))
-                .offset(x: -size * 0.15, y: -size * 0.28)
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: isAnimationPaused)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            let breathe = isAnimationPaused ? 1.0 : (1.0 + sin(t * 2.1) * 0.028)
+            let squashX = isAnimationPaused ? 1.0 : (1.0 - sin(t * 2.1) * 0.014)
+            let sway = isAnimationPaused ? 0.0 : sin(t * 1.45) * (mood == .thirsty ? 1.2 : 2.2)
+            let droop = (mood == .thirsty || mood == .watering) ? 3.0 : 0.0
 
-            Ellipse()
-                .fill(SaviaColor.primaryDepth)
-                .frame(width: size * 0.34, height: size * 0.19)
-                .rotationEffect(.degrees(mood == .celebrating ? 38 : (mood == .sleepy ? 15 : 28)))
-                .offset(x: size * 0.15, y: -size * 0.28)
-
-            // Tallo
-            Capsule()
-                .fill(SaviaColor.primaryDepth)
-                .frame(width: size * 0.07, height: size * 0.28)
-                .offset(y: -size * 0.16)
-
-            // Cuerpo de la maceta
-            RoundedRectangle(cornerRadius: size * 0.14, style: .continuous)
-                .fill(SaviaColor.accent)
-                .frame(width: size * 0.56, height: size * 0.42)
-                .overlay(alignment: .bottom) {
-                    RoundedRectangle(cornerRadius: size * 0.08, style: .continuous)
-                        .fill(SaviaColor.accentDepth.opacity(0.45))
-                        .frame(height: size * 0.08)
-                }
-                .offset(y: size * 0.18)
-
-            // Borde superior de la maceta
-            RoundedRectangle(cornerRadius: size * 0.07, style: .continuous)
-                .fill(SaviaColor.accentDepth)
-                .frame(width: size * 0.66, height: size * 0.13)
-                .offset(y: -size * 0.01)
-
-            // Expresión facial
-            faceView
-                .offset(y: size * 0.18)
+            Image(assetName, bundle: .module)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size, height: size)
+                .scaleEffect(x: squashX * hopScale, y: breathe * hopScale, anchor: .bottom)
+                .rotationEffect(.degrees(sway), anchor: .bottom)
+                .offset(y: droop + hopOffset)
+                .shadow(color: .black.opacity(0.24), radius: 5, x: 0, y: 4)
         }
-        .frame(width: size, height: size)
         .accessibilityHidden(true)
+        .onChange(of: celebrationTrigger) { _, _ in
+            guard !isAnimationPaused else { return }
+            triggerHop()
+        }
     }
 
-    @ViewBuilder
-    private var faceView: some View {
-        switch mood {
-        case .sleepy:
-            HStack(spacing: size * 0.12) {
-                Capsule()
-                    .fill(SaviaColor.onAccent)
-                    .frame(width: size * 0.09, height: size * 0.03)
-                Capsule()
-                    .fill(SaviaColor.onAccent)
-                    .frame(width: size * 0.09, height: size * 0.03)
-            }
-        case .celebrating:
-            VStack(spacing: size * 0.04) {
-                HStack(spacing: size * 0.13) {
-                    Circle().fill(SaviaColor.onAccent).frame(width: size * 0.07, height: size * 0.07)
-                    Circle().fill(SaviaColor.onAccent).frame(width: size * 0.07, height: size * 0.07)
-                }
-                Capsule()
-                    .fill(SaviaColor.onAccent)
-                    .frame(width: size * 0.15, height: size * 0.07)
-            }
-        case .watering:
-            VStack(spacing: size * 0.04) {
-                HStack(spacing: size * 0.13) {
-                    Circle().fill(SaviaColor.onAccent).frame(width: size * 0.07, height: size * 0.07)
-                    Circle().fill(SaviaColor.onAccent).frame(width: size * 0.07, height: size * 0.07)
-                }
-                Circle()
-                    .fill(SaviaColor.onAccent)
-                    .frame(width: size * 0.07, height: size * 0.07)
-            }
-        case .curious:
-            VStack(spacing: size * 0.04) {
-                HStack(spacing: size * 0.13) {
-                    Circle().fill(SaviaColor.onAccent).frame(width: size * 0.08, height: size * 0.08)
-                    Circle().fill(SaviaColor.onAccent).frame(width: size * 0.05, height: size * 0.05)
-                }
-                Capsule()
-                    .fill(SaviaColor.onAccent)
-                    .frame(width: size * 0.10, height: size * 0.035)
-            }
-        case .happy:
-            VStack(spacing: size * 0.04) {
-                HStack(spacing: size * 0.13) {
-                    Circle().fill(SaviaColor.onAccent).frame(width: size * 0.07, height: size * 0.07)
-                    Circle().fill(SaviaColor.onAccent).frame(width: size * 0.07, height: size * 0.07)
-                }
-                Capsule()
-                    .fill(SaviaColor.onAccent)
-                    .frame(width: size * 0.13, height: size * 0.035)
+    private func triggerHop() {
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.5)) {
+            hopOffset = -14
+            hopScale = 1.08
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(220))
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.56)) {
+                hopOffset = 0
+                hopScale = 1.0
             }
         }
     }

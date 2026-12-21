@@ -12,6 +12,22 @@ final class HouseAndRoomsUITests: XCTestCase {
     }
 
     @MainActor
+    func testDirectHouseOnboardingFromTodayTab() {
+        // @REQ-001 Primera apertura permite crear la casa directamente desde Hoy
+        XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))
+        app.buttons["Crear mi casa"].tap()
+
+        let nameField = app.textFields["Nombre de la casa"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.tap()
+        nameField.typeText("Casa Jardín")
+        app.buttons["Usar ubicación actual"].tap()
+        app.buttons["Guardar casa"].tap()
+
+        XCTAssertTrue(app.staticTexts["Aún no tienes plantas"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testCreateEditAndDeleteHouseByManualAddress() {
         app.tabBars.buttons["Casa"].tap()
         XCTAssertTrue(app.buttons["Crear mi casa"].waitForExistence(timeout: 5))

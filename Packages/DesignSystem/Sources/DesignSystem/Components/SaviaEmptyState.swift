@@ -48,15 +48,15 @@ public struct SaviaEmptyState: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, SaviaSpacing.lg)
         .padding(.vertical, SaviaSpacing.xl)
+        .background(
+            SaviaColor.surface,
+            in: RoundedRectangle(cornerRadius: SaviaRadius.lg, style: .continuous)
+        )
         .background {
             RoundedRectangle(cornerRadius: SaviaRadius.lg, style: .continuous)
                 .fill(SaviaColor.borderStrong)
                 .offset(y: SaviaDepth.card)
         }
-        .background(
-            SaviaColor.surface,
-            in: RoundedRectangle(cornerRadius: SaviaRadius.lg, style: .continuous)
-        )
         .overlay {
             RoundedRectangle(cornerRadius: SaviaRadius.lg, style: .continuous)
                 .strokeBorder(SaviaColor.borderStrong, lineWidth: SaviaBorder.emphasis)

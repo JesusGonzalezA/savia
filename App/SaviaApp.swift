@@ -113,15 +113,23 @@ struct ContentView: View {
         TabView {
             TodayTabView(store: store)
                 .tabItem { Label("Hoy", systemImage: "drop") }
+                .toolbarBackground(SaviaColor.surface, for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar)
 
             PlantsTabView(store: store)
                 .tabItem { Label("Plantas", systemImage: "leaf") }
+                .toolbarBackground(SaviaColor.surface, for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar)
 
             HouseTabView(store: store)
                 .tabItem { Label("Casa", systemImage: "house") }
+                .toolbarBackground(SaviaColor.surface, for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar)
 
             SettingsTabView(store: store)
                 .tabItem { Label("Ajustes", systemImage: "gearshape") }
+                .toolbarBackground(SaviaColor.surface, for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar)
         }
         .tint(SaviaColor.primary)
     }

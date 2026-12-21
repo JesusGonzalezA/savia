@@ -15,7 +15,10 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "DesignSystem"
+            name: "DesignSystem",
+            resources: [
+                .process("Resources"),
+            ]
         ),
     ]
 )
