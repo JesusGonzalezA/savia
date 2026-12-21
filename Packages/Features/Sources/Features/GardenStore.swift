@@ -10,6 +10,7 @@ public final class GardenStore {
     public private(set) var rooms: [Room] = []
     public private(set) var plants: [Plant] = []
     public private(set) var wishlist: [WishlistItem] = []
+    public private(set) var discoveredSpeciesKeys: Set<String> = []
     public private(set) var diagnoses: [DiagnosisRecord] = []
     public private(set) var dueFollowUps: [DiagnosisRecord] = []
     public private(set) var plantNetSuffix: String?
@@ -77,6 +78,7 @@ public final class GardenStore {
         rooms = await repository.fetchRooms()
         plants = await repository.fetchPlants(inRoom: nil)
         wishlist = await repository.fetchWishlist()
+        discoveredSpeciesKeys = await repository.fetchDiscoveredSpeciesKeys()
         diagnoses = await repository.fetchDiagnoses(forPlant: nil)
         dueFollowUps = DiagnosisAdvisor.dueFollowUps(diagnoses: diagnoses, now: .now)
         plantNetSuffix = await secretStore.maskedSuffix(for: .plantNet)
@@ -295,6 +297,8 @@ public final class GardenStore {
             let cleanPhoto = photoData.flatMap { try? photoStripper.stripMetadata(from: $0).data }
             let item = WishlistItem(species: species, photoData: cleanPhoto ?? photoData, note: note)
             try await repository.saveWishlistItem(item)
+            try? await repository.markSpeciesDiscovered(species.scientificName)
+            discoveredSpeciesKeys = await repository.fetchDiscoveredSpeciesKeys()
         }
         wishlist = await repository.fetchWishlist()
     }
@@ -302,6 +306,37 @@ public final class GardenStore {
     public func removeFromWishlist(id: UUID) async {
         await repository.deleteWishlistItem(id: id)
         wishlist = await repository.fetchWishlist()
+    }
+
+    public func isSpeciesDiscovered(_ scientificName: String) -> Bool {
+        let key = scientificName.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        if discoveredSpeciesKeys.contains(key) { return true }
+        if ownsSpecies(scientificName: scientificName) { return true }
+        if isInWishlist(scientificName: scientificName) { return true }
+        return false
+    }
+
+    public func discoveredCatalogCount() -> Int {
+        LocalPlantCatalog.allEntries.filter { isSpeciesDiscovered($0.species.scientificName) }.count
+    }
+
+    public func markSpeciesDiscovered(_ scientificName: String) async {
+        try? await repository.markSpeciesDiscovered(scientificName)
+        discoveredSpeciesKeys = await repository.fetchDiscoveredSpeciesKeys()
+    }
+
+    public func hydrationLevel(for plant: Plant, now: Date = .now) -> Double {
+        let room = self.room(for: plant.roomID)
+        let rec = room.map { wateringRecommendation(for: plant, in: $0, now: now) }
+        let interval = plant.customWateringIntervalDays ?? rec?.intervalDays ?? WateringProfile.forSpecies(plant.species.scientificName).baseIntervalDays
+        return WateringEngine.hydrationLevel(for: plant, intervalDays: interval, now: now)
+    }
+
+    public func averageGardenHydrationPercent(now: Date = .now) -> Int {
+        guard !plants.isEmpty else { return 100 }
+        let sum = plants.reduce(0.0) { $0 + hydrationLevel(for: $1, now: now) }
+        return Int(((sum / Double(plants.count)) * 100.0).rounded())
     }
 
     public func relocationWarning(for plant: Plant, movingTo room: Room, now: Date = .now) -> EnvironmentAdvice? {
@@ -316,7 +351,8 @@ public final class GardenStore {
             rooms: rooms,
             plants: plants,
             diagnoses: diagnoses,
-            wishlist: wishlist
+            wishlist: wishlist,
+            discoveredSpecies: Array(discoveredSpeciesKeys)
         )
         return String(decoding: data, as: UTF8.self)
     }
@@ -324,6 +360,7 @@ public final class GardenStore {
     public func deleteAllData(includeSecrets: Bool = false) async {
         await repository.deleteHouse()
         await repository.deleteAllWishlist()
+        await repository.clearDiscoveredSpecies()
         careGuideCache.removeAll()
         if includeSecrets {
             for key in SecretKey.allCases {
@@ -638,6 +675,7 @@ public final class GardenStore {
             hasDrainageSaucer: hasDrainageSaucer
         )
         try await repository.addPlant(plant)
+        try? await repository.markSpeciesDiscovered(species.scientificName)
         await load()
     }
 
@@ -658,7 +696,12 @@ public final class GardenStore {
 
     public func identifyPlant(rawJPEGData: Data) async throws -> IdentificationResult {
         let sanitized = try photoStripper.stripMetadata(from: rawJPEGData)
-        return try await plantIdentifier.identify(photo: sanitized)
+        let result = try await plantIdentifier.identify(photo: sanitized)
+        if !result.isLowConfidence, let top = result.candidates.first {
+            try? await repository.markSpeciesDiscovered(top.species.scientificName)
+            discoveredSpeciesKeys = await repository.fetchDiscoveredSpeciesKeys()
+        }
+        return result
     }
 
     public func wateringSchedule(days: Int = 90, now: Date = .now) -> [Date: [ScheduledWateringEvent]] {

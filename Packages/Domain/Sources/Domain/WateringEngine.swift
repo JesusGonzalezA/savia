@@ -52,6 +52,16 @@ public struct WateringProfile: Sendable, Equatable, Codable {
         self.baseAmountMilliliters = max(20, baseAmountMilliliters)
     }
 
+    /// Nivel visual de sed (1 a 4 gotas) para cartas del Herbario Pokédex (@REQ-053).
+    public var waterNeedDots: Int {
+        switch baseIntervalDays {
+        case ...4: 4
+        case 5...8: 3
+        case 9...14: 2
+        default: 1
+        }
+    }
+
     public static let monstera = WateringProfile(baseIntervalDays: 7, baseAmountMilliliters: 350)
     public static let cactus = WateringProfile(baseIntervalDays: 21, baseAmountMilliliters: 80)
     public static let rosemary = WateringProfile(baseIntervalDays: 8, baseAmountMilliliters: 250)
@@ -495,6 +505,29 @@ public enum WateringEngine {
             schedule[day]?.sort { $0.plantDisplayName.localizedCaseInsensitiveCompare($1.plantDisplayName) == .orderedAscending }
         }
         return schedule
+    }
+
+    /// Nivel estimado de hidratación actual (0.15 sedienta ... 1.0 recién regada) para visualización viva.
+    public static func hydrationLevel(
+        for plant: Plant,
+        intervalDays: Int,
+        now: Date,
+        calendar: Calendar = .current
+    ) -> Double {
+        if let last = plant.lastWateredAt, calendar.isDate(last, inSameDayAs: now) {
+            return 1.0
+        }
+        let today = calendar.startOfDay(for: now)
+        guard let next = plant.nextWateringDate else {
+            return 0.18
+        }
+        let nextDay = calendar.startOfDay(for: next)
+        let remaining = calendar.dateComponents([.day], from: today, to: nextDay).day ?? 0
+        if remaining <= 0 {
+            return 0.18
+        }
+        let ratio = Double(remaining) / Double(max(1, intervalDays))
+        return min(0.96, max(0.24, ratio))
     }
 
     private static func monthForSeason(_ season: Season) -> Int {

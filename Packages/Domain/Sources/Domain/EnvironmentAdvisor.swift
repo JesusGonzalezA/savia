@@ -67,6 +67,16 @@ public struct SpeciesEnvironmentNeeds: Sendable, Equatable, Codable {
         return .indoorOrOutdoor
     }
 
+    /// Nivel visual de exigencia lumínica (1 a 4 soles) para cartas del Herbario Pokédex (@REQ-053).
+    public var sunNeedDots: Int {
+        switch minimumLight {
+        case .low: 1
+        case .medium: 2
+        case .bright: 3
+        case .directSun: 4
+        }
+    }
+
     public init(
         indoorOnly: Bool,
         minimumLight: LightLevel,

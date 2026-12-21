@@ -108,7 +108,7 @@ struct SaviaApp: App {
 
 struct ContentView: View {
     let store: GardenStore
-    @State private var selectedTab: String = "hoy"
+    @State private var selectedTab: String = ProcessInfo.processInfo.environment["SAVIA_INITIAL_TAB"] ?? "hoy"
 
     private let wheelItems: [SaviaWheelTabItem] = [
         SaviaWheelTabItem(id: "hoy", title: "Hoy", icon: "drop", selectedIcon: "drop.fill"),

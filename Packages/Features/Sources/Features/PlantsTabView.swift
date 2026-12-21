@@ -164,16 +164,18 @@ public struct PlantsTabView: View {
                         } else {
                             ForEach(roomPlants) { plant in
                                 let displayName = displayNames[plant.id] ?? plant.baseDisplayName
-                                NavigationLink {
-                                    PlantDetailView(store: store, plantID: plant.id)
-                                } label: {
-                                    PlantRowCard(
-                                        plant: plant,
-                                        displayName: displayName,
-                                        roomName: room.name
-                                    )
-                                }
-                                .buttonStyle(.plain)
+                                let habitat = store.speciesHabitat(for: plant.species.scientificName)
+                                let hydration = store.hydrationLevel(for: plant)
+                                let rec = store.wateringRecommendation(for: plant, in: room)
+                                PlantRowCard(
+                                    store: store,
+                                    plant: plant,
+                                    displayName: displayName,
+                                    roomName: room.name,
+                                    habitatName: habitat.displayName,
+                                    hydrationLevel: hydration,
+                                    hydrationSubtitle: hydrationSubtitle(for: plant, recommendation: rec)
+                                )
                             }
                         }
                     }
@@ -185,39 +187,103 @@ public struct PlantsTabView: View {
             }
         }
     }
+
+    private func hydrationSubtitle(for plant: Plant, recommendation: WateringRecommendation) -> String {
+        let calendar = Calendar.current
+        if let last = plant.lastWateredAt, calendar.isDateInToday(last) {
+            return "Agua recién absorbida · \(recommendation.amountMilliliters) ml"
+        }
+        let today = calendar.startOfDay(for: Date())
+        guard let next = plant.nextWateringDate else {
+            return "Sustrato seco · pide \(recommendation.amountMilliliters) ml hoy"
+        }
+        let days = calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: next)).day ?? 0
+        if days <= 0 {
+            return "Sustrato seco · pide \(recommendation.amountMilliliters) ml hoy"
+        } else if days == 1 {
+            return "Próximo riego mañana · \(recommendation.amountMilliliters) ml"
+        }
+        return "Humedad tranquila · riego en \(days) días (\(recommendation.amountMilliliters) ml)"
+    }
 }
 
 private struct PlantRowCard: View {
+    let store: GardenStore
     let plant: Plant
     let displayName: String
     let roomName: String
+    let habitatName: String
+    let hydrationLevel: Double
+    let hydrationSubtitle: String
 
     var body: some View {
+        let pct = Int((hydrationLevel * 100).rounded())
+        let isThirsty = hydrationLevel < 0.35
+
         SaviaCard(isCompact: true) {
-            HStack(spacing: SaviaSpacing.md) {
-                PlantThumbnail(photoData: plant.photoData)
-                    .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                HStack(spacing: SaviaSpacing.sm) {
+                    NavigationLink {
+                        PlantDetailView(store: store, plantID: plant.id)
+                    } label: {
+                        HStack(spacing: SaviaSpacing.md) {
+                            SaviaBotanicalSpecimenArt(
+                                scientificName: plant.species.scientificName,
+                                photoData: plant.photoData,
+                                size: 58,
+                                isDiscovered: true
+                            )
 
-                VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
-                    Text(displayName)
-                        .font(SaviaTypography.bodyStrong)
-                        .foregroundStyle(SaviaColor.text)
-                    Text(plant.species.scientificName)
-                        .font(SaviaTypography.subhead.italic())
-                        .foregroundStyle(SaviaColor.textMuted)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(displayName)
+                                    .font(SaviaTypography.bodyStrong)
+                                    .foregroundStyle(SaviaColor.text)
+                                Text(plant.species.scientificName)
+                                    .font(SaviaTypography.subhead.italic())
+                                    .foregroundStyle(SaviaColor.textMuted)
+                                Text("\(roomName) · \(habitatName)")
+                                    .font(SaviaTypography.caption)
+                                    .foregroundStyle(SaviaColor.primary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .contentShape(Rectangle())
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(displayName), \(plant.species.scientificName), en \(roomName)")
+                        .accessibilityHint("Pulsa para ver la ficha y cuidados")
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        Task { try? await store.markWatered(plantID: plant.id) }
+                    } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: "drop.fill")
+                                .font(.system(size: 14, weight: .bold))
+                            Text("\(pct)%")
+                                .font(SaviaTypography.micro)
+                        }
+                        .foregroundStyle(isThirsty ? SaviaColor.warn : SaviaColor.water)
+                        .frame(width: 46, height: 46)
+                        .background(
+                            isThirsty ? SaviaColor.warnTint : SaviaColor.waterTint,
+                            in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                                .strokeBorder(
+                                    (isThirsty ? SaviaColor.warn : SaviaColor.water).opacity(0.45),
+                                    lineWidth: 1.5
+                                )
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Hidratar \(displayName), hidratación \(pct) por ciento")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
 
-                Image(systemName: "chevron.right")
-                    .font(SaviaTypography.caption)
-                    .foregroundStyle(SaviaColor.textMuted)
-                    .accessibilityHidden(true)
+                SaviaHydrationBar(level: hydrationLevel, subtitle: hydrationSubtitle)
             }
         }
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(displayName), \(plant.species.scientificName), en \(roomName)")
-        .accessibilityHint("Pulsa para ver la ficha y cuidados")
     }
 }
 

@@ -116,8 +116,12 @@ final class PlantsUITests: XCTestCase {
     func testScannerPokedexRoomFitAndWishlist() {
         setupHouseAndTwoRooms()
 
-        // @REQ-053 Abrir Escáner en modo herbolario, escanear foto de muestra y abrir Pokédex
+        // @REQ-053 Abrir Escáner: antes de escanear, la lámina #001 aparece ensombrecida ("por descubrir")
         app.buttons["savia_tab_escaner"].tap()
+        let shadedPlate = app.buttons.containing(NSPredicate(format: "label CONTAINS '#001' AND label CONTAINS 'por descubrir'")).firstMatch
+        XCTAssertTrue(shadedPlate.waitForExistence(timeout: 5))
+
+        // Escanear foto de muestra desbloquea la especie y muestra su carta coleccionable
         let scanButton = app.buttons["Escanear foto de muestra"]
         XCTAssertTrue(scanButton.waitForExistence(timeout: 5))
         scanButton.tap()
@@ -132,17 +136,20 @@ final class PlantsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Luz indirecta brillante"].exists)
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Terraza: No recomendada'")).firstMatch.exists)
 
-        // Guardar en deseos, volver y comprobar que aparece con recomendación de estancia (Salón antes que Terraza)
+        // Guardar en deseos, volver al catálogo (ya figura descubierta) y abrir Deseos
         app.buttons["Guardar en deseos"].tap()
         XCTAssertTrue(app.buttons["Quitar de deseos"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        let unlockedPlate = app.buttons.containing(NSPredicate(format: "label CONTAINS '#001' AND label CONTAINS 'descubierta'")).firstMatch
+        XCTAssertTrue(unlockedPlate.waitForExistence(timeout: 5))
 
         app.buttons["scanner_mode_wishlist"].tap()
         XCTAssertTrue(app.staticTexts["Costilla de Adán"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Salón'")).firstMatch.exists)
 
-        // Pasar de deseos a mi casa precargando la especie
-        app.buttons["Añadir a mi casa"].tap()
+        // Añadir a mis plantas desde deseos precargando la especie
+        app.buttons["Añadir a mis plantas"].tap()
         XCTAssertTrue(app.navigationBars["Añadir planta"].waitForExistence(timeout: 5))
         app.buttons["Guardar planta"].tap()
         XCTAssertFalse(app.navigationBars["Añadir planta"].waitForExistence(timeout: 2))

@@ -364,4 +364,32 @@ struct WateringEngineTests {
         #expect(WateringEngine.postponedDate(for: .slightlyMoist, from: today, calendar: calendar) == calendar.date(byAdding: .day, value: 2, to: today)!)
         #expect(WateringEngine.postponedDate(for: .wet, from: today, calendar: calendar) == calendar.date(byAdding: .day, value: 3, to: today)!)
     }
+
+    @Test("Nivel de hidratación refleja recién regada, días intermedios y sedienta hoy")
+    func hydrationLevelCalculation() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 12))!
+        let roomID = UUID()
+        let species = try Species(scientificName: "Monstera deliciosa")
+
+        let duePlant = try Plant(species: species, roomID: roomID, nextWateringDate: today)
+        #expect(WateringEngine.hydrationLevel(for: duePlant, intervalDays: 8, now: today, calendar: calendar) == 0.18)
+
+        let justWatered = try Plant(
+            species: species,
+            roomID: roomID,
+            lastWateredAt: today,
+            nextWateringDate: calendar.date(byAdding: .day, value: 8, to: today)
+        )
+        #expect(WateringEngine.hydrationLevel(for: justWatered, intervalDays: 8, now: today, calendar: calendar) == 1.0)
+
+        let halfway = try Plant(
+            species: species,
+            roomID: roomID,
+            lastWateredAt: calendar.date(byAdding: .day, value: -4, to: today),
+            nextWateringDate: calendar.date(byAdding: .day, value: 4, to: today)
+        )
+        #expect(WateringEngine.hydrationLevel(for: halfway, intervalDays: 8, now: today, calendar: calendar) == 0.5)
+    }
 }

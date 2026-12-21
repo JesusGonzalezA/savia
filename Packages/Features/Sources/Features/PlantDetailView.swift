@@ -56,6 +56,9 @@ struct PlantDetailView: View {
         }
         .background(SaviaColor.bg)
         .navigationTitle(displayName)
+        #if os(iOS)
+        .toolbar(.visible, for: .navigationBar)
+        #endif
         .task(id: plant?.species.scientificName) {
             if let speciesName = plant?.species.scientificName {
                 await loadCareGuide(for: speciesName)
@@ -124,7 +127,12 @@ struct PlantDetailView: View {
         SaviaCard {
             VStack(alignment: .leading, spacing: SaviaSpacing.md) {
                 HStack(alignment: .center, spacing: SaviaSpacing.md) {
-                    PlantThumbnail(photoData: plant.photoData, size: 76)
+                    SaviaBotanicalSpecimenArt(
+                        scientificName: plant.species.scientificName,
+                        photoData: plant.photoData,
+                        size: 76,
+                        isDiscovered: true
+                    )
 
                     VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
                         let habitat = store.speciesHabitat(for: plant.species.scientificName)

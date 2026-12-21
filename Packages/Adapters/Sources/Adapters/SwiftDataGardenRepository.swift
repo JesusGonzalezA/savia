@@ -314,18 +314,29 @@ final class WishlistRecord {
     }
 }
 
+@Model
+final class DiscoveredSpeciesRecord {
+    @Attribute(.unique) var normalizedSpeciesKey: String
+    var discoveredAt: Date
+
+    init(normalizedSpeciesKey: String, discoveredAt: Date = Date()) {
+        self.normalizedSpeciesKey = normalizedSpeciesKey
+        self.discoveredAt = discoveredAt
+    }
+}
+
 /// Repositorio local persistente basado en SwiftData (#21).
 @ModelActor
 public actor SwiftDataGardenRepository: GardenRepository {
     public static func makePersistent() throws -> SwiftDataGardenRepository {
-        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self, CareGuideRecord.self, WishlistRecord.self])
+        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self, CareGuideRecord.self, WishlistRecord.self, DiscoveredSpeciesRecord.self])
         let configuration = ModelConfiguration("Savia", schema: schema, isStoredInMemoryOnly: false)
         let container = try ModelContainer(for: schema, configurations: [configuration])
         return SwiftDataGardenRepository(modelContainer: container)
     }
 
     public static func makeInMemoryForTesting() throws -> SwiftDataGardenRepository {
-        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self, CareGuideRecord.self, WishlistRecord.self])
+        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self, CareGuideRecord.self, WishlistRecord.self, DiscoveredSpeciesRecord.self])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: schema, configurations: [configuration])
         return SwiftDataGardenRepository(modelContainer: container)
@@ -376,6 +387,9 @@ public actor SwiftDataGardenRepository: GardenRepository {
         }
         if let wishlist = try? modelContext.fetch(FetchDescriptor<WishlistRecord>()) {
             wishlist.forEach { modelContext.delete($0) }
+        }
+        if let discovered = try? modelContext.fetch(FetchDescriptor<DiscoveredSpeciesRecord>()) {
+            discovered.forEach { modelContext.delete($0) }
         }
         try? modelContext.save()
     }
@@ -575,6 +589,27 @@ public actor SwiftDataGardenRepository: GardenRepository {
 
     public func deleteAllWishlist() {
         if let records = try? modelContext.fetch(FetchDescriptor<WishlistRecord>()) {
+            records.forEach { modelContext.delete($0) }
+            try? modelContext.save()
+        }
+    }
+
+    public func fetchDiscoveredSpeciesKeys() -> Set<String> {
+        guard let records = try? modelContext.fetch(FetchDescriptor<DiscoveredSpeciesRecord>()) else { return [] }
+        return Set(records.map(\.normalizedSpeciesKey))
+    }
+
+    public func markSpeciesDiscovered(_ scientificName: String) throws {
+        let key = Self.normalizedKey(scientificName)
+        guard !key.isEmpty else { return }
+        let existing = try modelContext.fetch(FetchDescriptor<DiscoveredSpeciesRecord>())
+        guard !existing.contains(where: { $0.normalizedSpeciesKey == key }) else { return }
+        modelContext.insert(DiscoveredSpeciesRecord(normalizedSpeciesKey: key))
+        try modelContext.save()
+    }
+
+    public func clearDiscoveredSpecies() {
+        if let records = try? modelContext.fetch(FetchDescriptor<DiscoveredSpeciesRecord>()) {
             records.forEach { modelContext.delete($0) }
             try? modelContext.save()
         }

@@ -148,7 +148,8 @@ public struct HouseTabView: View {
     }
 
     private func roomCard(_ room: Room) -> some View {
-        let count = store.plantCount(in: room.id)
+        let roomPlants = store.plants.filter { $0.roomID == room.id }
+        let count = roomPlants.count
         let plantLabel = count == 1 ? "1 planta" : "\(count) plantas"
 
         return Button {
@@ -171,6 +172,26 @@ public struct HouseTabView: View {
                             .font(SaviaTypography.caption)
                             .foregroundStyle(SaviaColor.textMuted)
                             .accessibilityHidden(true)
+                    }
+
+                    if !roomPlants.isEmpty {
+                        HStack(spacing: SaviaSpacing.xs) {
+                            ForEach(Array(roomPlants.prefix(4))) { plant in
+                                SaviaBotanicalSpecimenArt(
+                                    scientificName: plant.species.scientificName,
+                                    photoData: plant.photoData,
+                                    size: 38,
+                                    isDiscovered: true
+                                )
+                            }
+                            if roomPlants.count > 4 {
+                                Text("+\(roomPlants.count - 4)")
+                                    .font(SaviaTypography.caption)
+                                    .foregroundStyle(SaviaColor.textMuted)
+                                    .padding(.leading, 4)
+                            }
+                            Spacer()
+                        }
                     }
 
                     FlowChipRow(

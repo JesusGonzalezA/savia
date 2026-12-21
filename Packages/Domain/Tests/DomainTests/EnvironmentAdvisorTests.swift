@@ -310,5 +310,17 @@ struct EnvironmentAdvisorTests {
         try await repo.saveWishlistItem(first)
         await repo.deleteAllWishlist()
         #expect(await repo.fetchWishlist().isEmpty)
+
+        // Descubrimiento de especies en Pokédex y medidores visuales
+        try await repo.markSpeciesDiscovered("Monstera Deliciosa")
+        try await repo.markSpeciesDiscovered("monstera deliciosa")
+        #expect(await repo.fetchDiscoveredSpeciesKeys().count == 1)
+        #expect(await repo.fetchDiscoveredSpeciesKeys().contains("monstera deliciosa"))
+        await repo.clearDiscoveredSpecies()
+        #expect(await repo.fetchDiscoveredSpeciesKeys().isEmpty)
+
+        #expect(LocalPlantCatalog.pokedexNumber(for: "Monstera deliciosa") == 1)
+        #expect(WateringProfile.forSpecies("Monstera deliciosa").waterNeedDots == 3)
+        #expect(SpeciesEnvironmentNeeds.forSpecies("Salvia rosmarinus").sunNeedDots == 4)
     }
 }

@@ -12,15 +12,17 @@ private enum ScannerMode: String, CaseIterable {
 
 private enum HabitatFilter: String, CaseIterable, Identifiable {
     case all = "Todas"
+    case owned = "En casa"
     case indoor = "Interior"
     case outdoor = "Exterior"
     case both = "Interior o exterior"
-    case owned = "En casa"
 
     var id: String { rawValue }
 }
 
-/// Pestaña "Escáner": Pokédex botánica con escaneo de cámara, compatibilidad por estancia y lista de deseos (@REQ-053).
+/// Pestaña "Escáner": Estanque botánico con lente viva, catálogo Pokédex 2 columnas (#001–#036)
+/// donde las especies aún no descubiertas aparecen ensombrecidas y se iluminan al descubrirlas,
+/// compatibilidad con las estancias de tu casa y lista de deseos (@REQ-053).
 public struct ScannerTabView: View {
     @Bindable private var store: GardenStore
 
@@ -47,7 +49,9 @@ public struct ScannerTabView: View {
     public var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                modeSelector
+                pondHeader
+
+                topControlBar
                     .padding(.horizontal, SaviaSpacing.lg)
                     .padding(.vertical, SaviaSpacing.sm)
                     .background(SaviaColor.bg)
@@ -55,19 +59,22 @@ public struct ScannerTabView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
                         if mode == .pokedex {
-                            scannerCard
-                            pokedexBrowser
+                            activeScanFeedbackSection
+                            pokedexGridSection
                         } else {
                             wishlistSection
                         }
                     }
                     .padding(.horizontal, SaviaSpacing.lg)
-                    .padding(.top, SaviaSpacing.sm)
+                    .padding(.top, SaviaSpacing.xs)
                     .padding(.bottom, SaviaSpacing.xl)
                 }
             }
             .background(SaviaColor.bg)
-            .navigationTitle("Escáner")
+            .ignoresSafeArea(edges: .top)
+            #if os(iOS)
+            .toolbar(.hidden, for: .navigationBar)
+            #endif
             .sheet(item: $adoptTarget) { target in
                 AddPlantSheet(
                     store: store,
@@ -91,95 +98,117 @@ public struct ScannerTabView: View {
         }
     }
 
-    // MARK: - Mode Switcher
+    // MARK: - Pond Header + Floating Botanical Lens
 
-    private var modeSelector: some View {
-        HStack(spacing: SaviaSpacing.sm) {
-            SaviaChip(
-                "Pokédex",
-                icon: "book.closed.fill",
-                isSelected: mode == .pokedex
-            ) {
-                mode = .pokedex
+    private var pondHeader: some View {
+        let totalCount = LocalPlantCatalog.allEntries.count
+        let discoveredCount = store.discoveredCatalogCount()
+        let ratio = totalCount > 0 ? Double(discoveredCount) / Double(totalCount) : 0
+
+        return SaviaWaterHeader(mood: .herbariumPond) {
+            HStack(alignment: .center, spacing: SaviaSpacing.md) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("ESTANQUE BOTÁNICO · POKÉDEX")
+                        .font(SaviaTypography.micro)
+                        .tracking(0.8)
+                        .foregroundStyle(SaviaColor.onHeaderMuted)
+
+                    Text("Escáner")
+                        .font(SaviaTypography.display)
+                        .foregroundStyle(SaviaColor.onHeader)
+
+                    Text("\(discoveredCount) de \(totalCount) especies descubiertas")
+                        .font(SaviaTypography.subhead)
+                        .foregroundStyle(SaviaColor.onHeaderMuted)
+
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.white.opacity(0.22))
+                            Capsule()
+                                .fill(SaviaColor.leafHighlight)
+                                .frame(width: max(10, geo.size.width * ratio))
+                        }
+                    }
+                    .frame(width: 164, height: 8)
+                    .padding(.top, 2)
+                    .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                #if os(iOS)
+                Button {
+                    openCamera()
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: "camera.viewfinder")
+                            .font(.system(size: 24, weight: .bold, design: .rounded))
+                        Text("ESCANEAR")
+                            .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    }
+                    .foregroundStyle(SaviaColor.onPrimary)
+                    .frame(width: 74, height: 74)
+                    .background(
+                        LinearGradient(
+                            colors: [SaviaColor.leafHighlight, SaviaColor.primary],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        in: Circle()
+                    )
+                    .overlay {
+                        Circle()
+                            .strokeBorder(SaviaColor.onHeader, lineWidth: 2.5)
+                    }
+                    .shadow(color: Color.black.opacity(0.26), radius: 10, x: 0, y: 4)
+                }
+                .buttonStyle(.plain)
+                .disabled(isIdentifying)
+                .accessibilityLabel("Escanear planta con cámara")
+                #endif
             }
-            .accessibilityIdentifier("scanner_mode_pokedex")
-            .accessibilityLabel("Modo Pokédex")
-
-            let wishlistTitle = store.wishlist.isEmpty ? "Deseos" : "Deseos · \(store.wishlist.count)"
-            SaviaChip(
-                wishlistTitle,
-                icon: "heart.fill",
-                isSelected: mode == .wishlist
-            ) {
-                mode = .wishlist
-            }
-            .accessibilityIdentifier("scanner_mode_wishlist")
-            .accessibilityLabel("Lista de deseos")
-
-            Spacer()
         }
     }
 
-    // MARK: - Scanner Card (Herbolario Mode)
+    // MARK: - Compact Top Controls
 
-    private var scannerCard: some View {
-        SaviaCard {
-            VStack(alignment: .leading, spacing: SaviaSpacing.md) {
-                HStack(spacing: SaviaSpacing.sm) {
-                    Image(systemName: "camera.viewfinder")
-                        .font(SaviaTypography.title)
-                        .foregroundStyle(SaviaColor.primary)
-                        .accessibilityHidden(true)
-                    Text("Modo herbolario")
-                        .font(SaviaTypography.headline)
-                        .foregroundStyle(SaviaColor.text)
+    private var topControlBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: SaviaSpacing.xs) {
+                SaviaChip(
+                    "Catálogo",
+                    icon: "square.grid.2x2.fill",
+                    isSelected: mode == .pokedex
+                ) {
+                    mode = .pokedex
                 }
+                .accessibilityIdentifier("scanner_mode_pokedex")
+                .accessibilityLabel("Modo Pokédex")
 
-                Text("Escanea cualquier planta en un vivero o herbolario para ver sus cuidados, si es de interior o exterior y en qué estancia de tu casa encaja.")
-                    .font(SaviaTypography.subhead)
-                    .foregroundStyle(SaviaColor.textMuted)
-
-                if let scannedPhotoData {
-                    PlantScannerPreview(photoData: scannedPhotoData, isScanning: isIdentifying)
+                let wishlistTitle = store.wishlist.isEmpty ? "Deseos" : "Deseos · \(store.wishlist.count)"
+                SaviaChip(
+                    wishlistTitle,
+                    icon: "heart.fill",
+                    isSelected: mode == .wishlist
+                ) {
+                    mode = .wishlist
                 }
-
-                if let scanError {
-                    SaviaBanner(
-                        variant: .warning,
-                        title: "No se pudo identificar",
-                        message: scanError
-                    )
-                }
+                .accessibilityIdentifier("scanner_mode_wishlist")
+                .accessibilityLabel("Lista de deseos")
 
                 #if os(iOS)
-                if let cameraNotice {
-                    SaviaBanner(
-                        variant: .warning,
-                        title: "Cámara no disponible",
-                        message: cameraNotice,
-                        icon: "camera.badge.ellipsis"
-                    )
-                }
-
-                SaviaButton(
-                    "Escanear con cámara",
-                    icon: "camera.viewfinder",
-                    fullWidth: true
-                ) {
-                    openCamera()
-                }
-                .disabled(isIdentifying)
-
                 PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
-                    HStack(spacing: SaviaSpacing.sm) {
+                    HStack(spacing: 5) {
                         Image(systemName: "photo.on.rectangle")
+                            .font(SaviaTypography.caption)
                             .accessibilityHidden(true)
-                        Text("Elegir foto de galería")
-                            .font(SaviaTypography.bodyStrong)
+                        Text("Galería")
+                            .font(SaviaTypography.caption)
                     }
                     .foregroundStyle(SaviaColor.text)
-                    .frame(maxWidth: .infinity, minHeight: SaviaTouchTarget.buttonHeight)
-                    .background(SaviaColor.surfaceSubtle, in: Capsule())
+                    .padding(.horizontal, SaviaSpacing.md)
+                    .frame(minHeight: SaviaTouchTarget.minSize)
+                    .background(SaviaColor.surface, in: Capsule())
                     .overlay {
                         Capsule()
                             .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
@@ -189,87 +218,129 @@ public struct ScannerTabView: View {
                 #endif
 
                 if store.isUITestMode {
-                    SaviaButton(
+                    SaviaChip(
                         isIdentifying ? "Escaneando..." : "Escanear foto de muestra",
-                        variant: .secondary,
                         icon: "viewfinder",
-                        fullWidth: true
+                        isSelected: false
                     ) {
                         Task { await identifyWithSamplePhoto() }
                     }
-                    .disabled(isIdentifying)
-                }
-
-                if let result = identificationResult {
-                    identificationResults(result)
+                    .accessibilityLabel("Escanear foto de muestra")
                 }
             }
         }
     }
 
-    private func identificationResults(_ result: IdentificationResult) -> some View {
-        VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-            Divider()
-            HStack {
-                Text("Resultados del escaneo")
-                    .font(SaviaTypography.bodyStrong)
-                    .foregroundStyle(SaviaColor.text)
-                Spacer()
-                SaviaBadge(result.providerName, tone: .neutral)
-            }
+    // MARK: - Active Scan Results (only shown when scanning or after a scan)
 
-            if result.isLowConfidence {
-                SaviaBanner(
-                    variant: .warning,
-                    title: "Confianza baja",
-                    message: "Prueba con una foto más clara de la hoja o búscala en la Pokédex."
-                )
-            }
+    @ViewBuilder
+    private var activeScanFeedbackSection: some View {
+        #if os(iOS)
+        if let cameraNotice {
+            SaviaBanner(
+                variant: .warning,
+                title: "Cámara no disponible",
+                message: cameraNotice,
+                icon: "camera.badge.ellipsis"
+            )
+        }
+        #endif
 
-            ForEach(Array(result.candidates.enumerated()), id: \.offset) { _, candidate in
-                let habitat = store.speciesHabitat(for: candidate.species.scientificName)
-                let commonLabel = candidate.species.commonName ?? candidate.species.scientificName
-                NavigationLink {
-                    SpeciesPokedexDetailView(
-                        store: store,
-                        species: candidate.species,
-                        scannedPhotoData: scannedPhotoData
-                    )
-                } label: {
-                    SaviaCard(isCompact: true, isSubtle: true) {
-                        HStack(spacing: SaviaSpacing.md) {
-                            VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
-                                Text(commonLabel)
-                                    .font(SaviaTypography.bodyStrong)
-                                    .foregroundStyle(SaviaColor.text)
-                                Text("\(candidate.species.scientificName) · \(habitat.displayName) · \(candidate.confidencePercent)%")
-                                    .font(SaviaTypography.caption)
-                                    .foregroundStyle(SaviaColor.textMuted)
+        if let scanError {
+            SaviaBanner(
+                variant: .warning,
+                title: "No se pudo identificar",
+                message: scanError
+            )
+        }
+
+        if scannedPhotoData != nil || identificationResult != nil {
+            SaviaCard {
+                VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+                    HStack {
+                        Text(isIdentifying ? "Leyendo hoja en el estanque..." : "¡Especie detectada!")
+                            .font(SaviaTypography.headline)
+                            .foregroundStyle(SaviaColor.text)
+                        Spacer()
+                        if !isIdentifying {
+                            Button("Cerrar") {
+                                scannedPhotoData = nil
+                                identificationResult = nil
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .font(SaviaTypography.caption)
+                            .foregroundStyle(SaviaColor.primary)
+                        }
+                    }
 
-                            Image(systemName: "chevron.right")
-                                .font(SaviaTypography.caption)
-                                .foregroundStyle(SaviaColor.textMuted)
-                                .accessibilityHidden(true)
+                    if let scannedPhotoData, isIdentifying {
+                        PlantScannerPreview(photoData: scannedPhotoData, isScanning: true)
+                    }
+
+                    if let result = identificationResult {
+                        if result.isLowConfidence {
+                            SaviaBanner(
+                                variant: .warning,
+                                title: "Confianza baja",
+                                message: "Acércate un poco más a una hoja bien iluminada o búscala abajo en el catálogo."
+                            )
+                        }
+
+                        ForEach(Array(result.candidates.enumerated()), id: \.offset) { _, candidate in
+                            let habitat = store.speciesHabitat(for: candidate.species.scientificName)
+                            let commonLabel = candidate.species.commonName ?? candidate.species.scientificName
+                            NavigationLink {
+                                SpeciesPokedexDetailView(
+                                    store: store,
+                                    species: candidate.species,
+                                    scannedPhotoData: scannedPhotoData,
+                                    unlockOnAppear: true
+                                )
+                            } label: {
+                                SaviaCard(isCompact: true, isSubtle: true) {
+                                    HStack(spacing: SaviaSpacing.md) {
+                                        SaviaBotanicalSpecimenArt(
+                                            scientificName: candidate.species.scientificName,
+                                            photoData: scannedPhotoData,
+                                            size: 52,
+                                            isDiscovered: true
+                                        )
+
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(commonLabel)
+                                                .font(SaviaTypography.bodyStrong)
+                                                .foregroundStyle(SaviaColor.text)
+                                            Text("\(candidate.species.scientificName) · \(habitat.displayName) · \(candidate.confidencePercent)%")
+                                                .font(SaviaTypography.caption)
+                                                .foregroundStyle(SaviaColor.textMuted)
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                                        Image(systemName: "chevron.right")
+                                            .font(SaviaTypography.caption)
+                                            .foregroundStyle(SaviaColor.textMuted)
+                                            .accessibilityHidden(true)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(candidate.species.scientificName), \(commonLabel), \(habitat.displayName), \(candidate.confidencePercent) por ciento de confianza")
                         }
                     }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(candidate.species.scientificName), \(commonLabel), \(habitat.displayName), \(candidate.confidencePercent) por ciento de confianza")
             }
         }
     }
 
-    // MARK: - Pokédex Browser
+    // MARK: - 2-Column Collectible Pokédex Grid
 
-    private var pokedexBrowser: some View {
+    private var pokedexGridSection: some View {
         let entries = filteredEntries
-        return VStack(alignment: .leading, spacing: SaviaSpacing.md) {
-            Text("Pokédex botánica · \(entries.count)")
-                .font(SaviaTypography.headline)
-                .foregroundStyle(SaviaColor.text)
+        let columns = [
+            GridItem(.flexible(), spacing: SaviaSpacing.sm),
+            GridItem(.flexible(), spacing: SaviaSpacing.sm),
+        ]
 
+        return VStack(alignment: .leading, spacing: SaviaSpacing.md) {
             searchBar
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -293,65 +364,122 @@ public struct ScannerTabView: View {
                     message: "Prueba con otro nombre común, científico o filtro de hábitat."
                 )
             } else {
-                ForEach(entries, id: \.species.scientificName) { entry in
-                    let isOwned = store.ownsSpecies(scientificName: entry.species.scientificName)
-                    let isWished = store.isInWishlist(scientificName: entry.species.scientificName)
-                    let habitat = entry.environmentNeeds.habitat
-                    NavigationLink {
-                        SpeciesPokedexDetailView(
-                            store: store,
-                            species: entry.species,
-                            scannedPhotoData: nil
-                        )
-                    } label: {
-                        SaviaCard(isCompact: true) {
-                            HStack(spacing: SaviaSpacing.md) {
-                                Image(systemName: habitat.iconName)
-                                    .font(SaviaTypography.bodyStrong)
-                                    .foregroundStyle(SaviaColor.primary)
-                                    .frame(width: 40, height: 40)
-                                    .background(
-                                        SaviaColor.primaryTint,
-                                        in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
-                                    )
-                                    .accessibilityHidden(true)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(entry.species.commonName ?? entry.species.scientificName)
-                                        .font(SaviaTypography.bodyStrong)
-                                        .foregroundStyle(SaviaColor.text)
-                                    Text(entry.species.scientificName)
-                                        .font(SaviaTypography.caption.italic())
-                                        .foregroundStyle(SaviaColor.textMuted)
-                                    Text("\(habitat.displayName) · \(entry.careGuide.lightSummary)")
-                                        .font(SaviaTypography.caption)
-                                        .foregroundStyle(SaviaColor.textMuted)
-                                        .lineLimit(1)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                                HStack(spacing: SaviaSpacing.xs) {
-                                    if isOwned {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(SaviaColor.primary)
-                                            .accessibilityLabel("En tu casa")
-                                    }
-                                    if isWished {
-                                        Image(systemName: "heart.fill")
-                                            .foregroundStyle(SaviaColor.accent)
-                                            .accessibilityLabel("En tu lista de deseos")
-                                    }
-                                    Image(systemName: "chevron.right")
-                                        .font(SaviaTypography.caption)
-                                        .foregroundStyle(SaviaColor.textMuted)
-                                        .accessibilityHidden(true)
-                                }
-                            }
-                        }
+                LazyVGrid(columns: columns, spacing: SaviaSpacing.sm) {
+                    ForEach(entries, id: \.species.scientificName) { entry in
+                        pokedexPlateCard(entry: entry)
                     }
-                    .buttonStyle(.plain)
                 }
             }
+        }
+    }
+
+    private func pokedexPlateCard(entry: PlantCatalogEntry) -> some View {
+        let scientific = entry.species.scientificName
+        let common = entry.species.commonName ?? scientific
+        let number = LocalPlantCatalog.pokedexNumber(for: scientific) ?? 0
+        let numberText = String(format: "#%03d", number)
+        let isOwned = store.ownsSpecies(scientificName: scientific)
+        let isWished = store.isInWishlist(scientificName: scientific)
+        let isDiscovered = store.isSpeciesDiscovered(scientific)
+        let habitat = entry.environmentNeeds.habitat
+        let customPhoto = store.plants.first(where: { $0.species.scientificName.caseInsensitiveCompare(scientific) == .orderedSame })?.photoData
+            ?? store.wishlistItem(forScientificName: scientific)?.photoData
+
+        return NavigationLink {
+            SpeciesPokedexDetailView(
+                store: store,
+                species: entry.species,
+                scannedPhotoData: customPhoto,
+                unlockOnAppear: false
+            )
+        } label: {
+            SaviaCard(isCompact: true, isSubtle: !isDiscovered) {
+                VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                    HStack {
+                        Text(numberText)
+                            .font(.system(.caption2, design: .monospaced, weight: .bold))
+                            .foregroundStyle(SaviaColor.textMuted)
+                        Spacer()
+                        plateStatusSeal(isOwned: isOwned, isWished: isWished, isDiscovered: isDiscovered)
+                    }
+
+                    HStack {
+                        Spacer()
+                        SaviaBotanicalSpecimenArt(
+                            scientificName: scientific,
+                            photoData: customPhoto,
+                            size: 74,
+                            isDiscovered: isDiscovered
+                        )
+                        Spacer()
+                    }
+                    .padding(.vertical, 2)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(common)
+                            .font(SaviaTypography.bodyStrong)
+                            .foregroundStyle(isDiscovered ? SaviaColor.text : SaviaColor.textMuted)
+                            .lineLimit(1)
+
+                        HStack(spacing: 4) {
+                            Image(systemName: habitat.iconName)
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(isDiscovered ? SaviaColor.primary : SaviaColor.textMuted)
+                                .accessibilityHidden(true)
+                            Text(habitat == .indoorOrOutdoor ? "Mixto" : habitat.displayName)
+                                .font(SaviaTypography.caption)
+                                .foregroundStyle(SaviaColor.textMuted)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(numberText) \(common), \(scientific), \(habitat.displayName), \(isDiscovered ? "descubierta" : "por descubrir")")
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func plateStatusSeal(isOwned: Bool, isWished: Bool, isDiscovered: Bool) -> some View {
+        if isOwned {
+            HStack(spacing: 3) {
+                Image(systemName: "checkmark.circle.fill")
+                Text("Casa")
+            }
+            .font(SaviaTypography.micro)
+            .foregroundStyle(SaviaColor.primary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(SaviaColor.primaryTint, in: Capsule())
+        } else if isWished {
+            HStack(spacing: 3) {
+                Image(systemName: "heart.fill")
+                Text("Deseo")
+            }
+            .font(SaviaTypography.micro)
+            .foregroundStyle(SaviaColor.danger)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(SaviaColor.dangerTint, in: Capsule())
+        } else if isDiscovered {
+            HStack(spacing: 3) {
+                Image(systemName: "sparkles")
+                Text("Vista")
+            }
+            .font(SaviaTypography.micro)
+            .foregroundStyle(SaviaColor.water)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(SaviaColor.waterTint, in: Capsule())
+        } else {
+            Text("Sombra")
+                .font(SaviaTypography.micro)
+                .foregroundStyle(SaviaColor.textMuted)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(SaviaColor.bg, in: Capsule())
         }
     }
 
@@ -361,7 +489,7 @@ public struct ScannerTabView: View {
                 .foregroundStyle(SaviaColor.textMuted)
                 .accessibilityHidden(true)
 
-            TextField("Buscar especie en la Pokédex", text: $searchQuery)
+            TextField("Buscar en el catálogo...", text: $searchQuery)
                 .font(SaviaTypography.body)
                 .autocorrectionDisabled()
                 .accessibilityLabel("Buscar especie en la Pokédex")
@@ -380,7 +508,7 @@ public struct ScannerTabView: View {
         }
         .padding(.horizontal, SaviaSpacing.md)
         .frame(minHeight: SaviaTouchTarget.minSize)
-        .background(SaviaColor.surfaceSubtle, in: Capsule())
+        .background(SaviaColor.surface, in: Capsule())
         .overlay {
             Capsule()
                 .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
@@ -435,7 +563,7 @@ public struct ScannerTabView: View {
             SaviaEmptyState(
                 icon: "heart",
                 title: "Tu lista de deseos está vacía",
-                message: "Escanea una planta o explora la Pokédex para guardar tus favoritas y ver dónde encajan en tu casa."
+                message: "Escanea plantas en un vivero o explora las láminas del catálogo para guardar tus favoritas."
             )
         } else {
             VStack(alignment: .leading, spacing: SaviaSpacing.md) {
@@ -455,11 +583,17 @@ public struct ScannerTabView: View {
                                 SpeciesPokedexDetailView(
                                     store: store,
                                     species: item.species,
-                                    scannedPhotoData: item.photoData
+                                    scannedPhotoData: item.photoData,
+                                    unlockOnAppear: false
                                 )
                             } label: {
                                 HStack(spacing: SaviaSpacing.md) {
-                                    PlantThumbnail(photoData: item.photoData, size: 56)
+                                    SaviaBotanicalSpecimenArt(
+                                        scientificName: item.species.scientificName,
+                                        photoData: item.photoData,
+                                        size: 60,
+                                        isDiscovered: true
+                                    )
 
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(displayName)
@@ -491,7 +625,7 @@ public struct ScannerTabView: View {
 
                             HStack(spacing: SaviaSpacing.sm) {
                                 if !store.rooms.isEmpty {
-                                    SaviaButton("Añadir a mi casa", size: .compact, icon: "plus") {
+                                    SaviaButton("Añadir a mis plantas", size: .compact, icon: "plus") {
                                         adoptTarget = AdoptTarget(
                                             species: item.species,
                                             photoData: item.photoData,
@@ -518,7 +652,7 @@ public struct ScannerTabView: View {
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
             showingCamera = true
         } else {
-            cameraNotice = "Este dispositivo no tiene cámara disponible. Puedes elegir una foto de tu galería o explorar la Pokédex."
+            cameraNotice = "Este dispositivo no tiene cámara disponible. Puedes elegir una foto de tu galería o explorar el catálogo."
         }
     }
 
@@ -533,12 +667,12 @@ public struct ScannerTabView: View {
     #endif
 
     private func identifyWithSamplePhoto() async {
-        // JPEG mínimo válido con segmento APP1 simulado que `JPEGMetadataStripper` limpiará.
         let minimalJPEG = Data([0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x04, 0x00, 0x00, 0xFF, 0xDA, 0x00, 0x02, 0xFF, 0xD9])
         await runIdentification(rawData: minimalJPEG)
     }
 
     private func runIdentification(rawData: Data) async {
+        mode = .pokedex
         isIdentifying = true
         defer { isIdentifying = false }
         scanError = nil
@@ -568,22 +702,29 @@ private struct AdoptTarget: Identifiable {
     let bestRoomID: UUID?
 }
 
-// MARK: - Pokédex Detail View
+// MARK: - Collectible Botanical Card Detail View
 
 public struct SpeciesPokedexDetailView: View {
     @Bindable private var store: GardenStore
     private let species: Species
     private let scannedPhotoData: Data?
+    private let unlockOnAppear: Bool
 
     @State private var careGuide: CareGuide?
     @State private var careError: String?
     @State private var isLoadingCare = false
     @State private var showingAddSheet = false
 
-    public init(store: GardenStore, species: Species, scannedPhotoData: Data?) {
+    public init(
+        store: GardenStore,
+        species: Species,
+        scannedPhotoData: Data?,
+        unlockOnAppear: Bool = false
+    ) {
         self.store = store
         self.species = species
         self.scannedPhotoData = scannedPhotoData
+        self.unlockOnAppear = unlockOnAppear
     }
 
     private var displayName: String {
@@ -597,78 +738,90 @@ public struct SpeciesPokedexDetailView: View {
         let bestRoomID = fits.first?.room.id
         let isWished = store.isInWishlist(scientificName: species.scientificName)
         let isOwned = store.ownsSpecies(scientificName: species.scientificName)
+        let isDiscovered = store.isSpeciesDiscovered(species.scientificName)
+        let number = LocalPlantCatalog.pokedexNumber(for: species.scientificName)
+        let numberLabel = number.map { String(format: "#%03d · LÁMINA BOTÁNICA", $0) } ?? "ESPECIE ESCANEADA"
 
         ScrollView {
             VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
-                // Cabecera botánica tipo dossier Pokédex
+                // Carta coleccionable del Herbario
                 SaviaCard {
                     VStack(alignment: .leading, spacing: SaviaSpacing.md) {
                         HStack(alignment: .center, spacing: SaviaSpacing.md) {
-                            PlantThumbnail(photoData: scannedPhotoData, size: 76)
+                            SaviaBotanicalSpecimenArt(
+                                scientificName: species.scientificName,
+                                photoData: scannedPhotoData,
+                                size: 80,
+                                isDiscovered: isDiscovered
+                            )
 
-                            VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(numberLabel)
+                                    .font(.system(.caption2, design: .monospaced, weight: .bold))
+                                    .foregroundStyle(SaviaColor.primary)
+
                                 Text(displayName)
                                     .font(SaviaTypography.title)
                                     .foregroundStyle(SaviaColor.text)
+
                                 Text(species.scientificName)
                                     .font(SaviaTypography.subhead.italic())
                                     .foregroundStyle(SaviaColor.textMuted)
-                                HStack(spacing: SaviaSpacing.xs) {
-                                    Image(systemName: needs.habitat.iconName)
+
+                                HStack(spacing: 4) {
+                                    Image(systemName: isDiscovered ? "sparkles" : "eye.slash")
                                         .font(SaviaTypography.caption)
-                                        .foregroundStyle(SaviaColor.primary)
-                                        .accessibilityHidden(true)
-                                    Text(needs.habitat.displayName)
-                                        .font(SaviaTypography.bodyStrong)
-                                        .foregroundStyle(SaviaColor.primary)
-                                    if isOwned {
-                                        Text("· En casa")
-                                            .font(SaviaTypography.caption)
-                                            .foregroundStyle(SaviaColor.primary)
-                                    }
+                                    Text(
+                                        isOwned
+                                            ? "En tu jardín"
+                                            : (isDiscovered ? "Descubierta en catálogo" : "Ensombrecida · escanéala o guárdala")
+                                    )
+                                    .font(SaviaTypography.caption)
                                 }
+                                .foregroundStyle(isDiscovered ? SaviaColor.primary : SaviaColor.textMuted)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
 
                         Divider()
 
-                        LazyVGrid(
-                            columns: [
-                                GridItem(.flexible(), spacing: SaviaSpacing.md),
-                                GridItem(.flexible(), spacing: SaviaSpacing.md),
-                            ],
-                            alignment: .leading,
-                            spacing: SaviaSpacing.md
-                        ) {
-                            specCell(
-                                icon: needs.habitat.iconName,
-                                tint: SaviaColor.primary,
-                                background: SaviaColor.primaryTint,
-                                label: "Hábitat",
-                                value: needs.habitat.displayName
-                            )
-                            specCell(
-                                icon: "snowflake",
-                                tint: needs.coldSensitive ? SaviaColor.warn : SaviaColor.primary,
-                                background: needs.coldSensitive ? SaviaColor.warnTint : SaviaColor.primaryTint,
-                                label: "Frío",
-                                value: needs.coldSensitive ? "Sensible al frío" : "Resiste heladas"
-                            )
-                            specCell(
-                                icon: "sun.max.fill",
-                                tint: SaviaColor.primary,
-                                background: SaviaColor.primaryTint,
-                                label: "Luz ideal",
-                                value: needs.minimumLight.displayName
-                            )
-                            specCell(
-                                icon: "drop.fill",
-                                tint: SaviaColor.water,
-                                background: SaviaColor.waterTint,
-                                label: "Riego base",
-                                value: "\(profile.baseAmountMilliliters) ml · cada \(profile.baseIntervalDays) d"
-                            )
+                        // Medidores visuales tipo carta de juego (Hábitat, Agua, Sol)
+                        HStack(spacing: SaviaSpacing.sm) {
+                            visualMeterTile(title: "Hábitat") {
+                                HStack(spacing: 4) {
+                                    Image(systemName: needs.habitat.iconName)
+                                        .foregroundStyle(SaviaColor.primary)
+                                    Text(needs.habitat == .indoorOrOutdoor ? "Mixto" : needs.habitat.displayName)
+                                        .font(SaviaTypography.caption)
+                                        .foregroundStyle(SaviaColor.text)
+                                }
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Hábitat: \(needs.habitat.displayName)")
+
+                            visualMeterTile(title: "Sed") {
+                                HStack(spacing: 3) {
+                                    ForEach(0..<4, id: \.self) { idx in
+                                        Image(systemName: "drop.fill")
+                                            .font(.system(size: 12, weight: .bold))
+                                            .foregroundStyle(SaviaColor.water.opacity(idx < profile.waterNeedDots ? 1.0 : 0.22))
+                                    }
+                                }
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Sed: \(profile.waterNeedDots) de 4 gotas")
+
+                            visualMeterTile(title: "Sol") {
+                                HStack(spacing: 3) {
+                                    ForEach(0..<4, id: \.self) { idx in
+                                        Image(systemName: "sun.max.fill")
+                                            .font(.system(size: 12, weight: .bold))
+                                            .foregroundStyle(SaviaColor.warn.opacity(idx < needs.sunNeedDots ? 1.0 : 0.22))
+                                    }
+                                }
+                            }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Sol: \(needs.sunNeedDots) de 4 soles")
                         }
                     }
                 }
@@ -683,7 +836,7 @@ public struct SpeciesPokedexDetailView: View {
                         SaviaBanner(
                             variant: .info,
                             title: "Aún no tienes estancias",
-                            message: "Crea tu casa y tus estancias en Jardín → Casa para ver exactamente dónde encaja esta especie."
+                            message: "Crea tu casa y tus estancias en Jardín → Casa para ver dónde encaja esta especie."
                         )
                     } else {
                         ForEach(fits) { fit in
@@ -761,7 +914,7 @@ public struct SpeciesPokedexDetailView: View {
                     }
                 }
 
-                // Acciones
+                // Acciones naturales
                 VStack(spacing: SaviaSpacing.sm) {
                     SaviaButton(
                         isWished ? "Quitar de deseos" : "Guardar en deseos",
@@ -779,7 +932,7 @@ public struct SpeciesPokedexDetailView: View {
 
                     if !store.rooms.isEmpty {
                         SaviaButton(
-                            "Añadir a mi casa",
+                            "Añadir a mis plantas",
                             variant: .secondary,
                             icon: "plus",
                             fullWidth: true
@@ -795,7 +948,13 @@ public struct SpeciesPokedexDetailView: View {
         }
         .background(SaviaColor.bg)
         .navigationTitle(displayName)
+        #if os(iOS)
+        .toolbar(.visible, for: .navigationBar)
+        #endif
         .task(id: species.scientificName) {
+            if unlockOnAppear {
+                await store.markSpeciesDiscovered(species.scientificName)
+            }
             await loadCareGuide()
         }
         .sheet(isPresented: $showingAddSheet) {
@@ -808,28 +967,19 @@ public struct SpeciesPokedexDetailView: View {
         }
     }
 
-    private func specCell(icon: String, tint: Color, background: Color, label: String, value: String) -> some View {
-        HStack(alignment: .center, spacing: SaviaSpacing.sm) {
-            Image(systemName: icon)
-                .font(SaviaTypography.subhead.weight(.semibold))
-                .foregroundStyle(tint)
-                .frame(width: 32, height: 32)
-                .background(background, in: RoundedRectangle(cornerRadius: SaviaRadius.xs, style: .continuous))
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(label)
-                    .font(SaviaTypography.caption)
-                    .foregroundStyle(SaviaColor.textMuted)
-                Text(value)
-                    .font(SaviaTypography.subhead.weight(.semibold))
-                    .foregroundStyle(SaviaColor.text)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+    private func visualMeterTile<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 6) {
+            Text(title)
+                .font(SaviaTypography.micro)
+                .foregroundStyle(SaviaColor.textMuted)
+            content()
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label): \(value)")
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .background(
+            SaviaColor.surfaceSubtle,
+            in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+        )
     }
 
     private func infoCard(title: String, icon: String, value: String) -> some View {

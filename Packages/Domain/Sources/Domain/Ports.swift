@@ -135,6 +135,10 @@ public protocol GardenRepository: Sendable {
     func saveWishlistItem(_ item: WishlistItem) async throws
     func deleteWishlistItem(id: UUID) async
     func deleteAllWishlist() async
+
+    func fetchDiscoveredSpeciesKeys() async -> Set<String>
+    func markSpeciesDiscovered(_ scientificName: String) async throws
+    func clearDiscoveredSpecies() async
 }
 
 public actor InMemoryGardenRepository: GardenRepository {
@@ -144,6 +148,7 @@ public actor InMemoryGardenRepository: GardenRepository {
     private var diagnoses: [DiagnosisRecord] = []
     private var careGuides: [String: CareGuide] = [:]
     private var wishlist: [WishlistItem] = []
+    private var discoveredSpeciesKeys: Set<String> = []
 
     public init() {}
 
@@ -172,6 +177,7 @@ public actor InMemoryGardenRepository: GardenRepository {
         self.diagnoses = []
         self.careGuides = [:]
         self.wishlist = []
+        self.discoveredSpeciesKeys = []
     }
 
     public func fetchRooms() -> [Room] {
@@ -315,6 +321,20 @@ public actor InMemoryGardenRepository: GardenRepository {
 
     public func deleteAllWishlist() {
         wishlist.removeAll()
+    }
+
+    public func fetchDiscoveredSpeciesKeys() -> Set<String> {
+        discoveredSpeciesKeys
+    }
+
+    public func markSpeciesDiscovered(_ scientificName: String) throws {
+        let key = Self.normalizedKey(scientificName)
+        guard !key.isEmpty else { return }
+        discoveredSpeciesKeys.insert(key)
+    }
+
+    public func clearDiscoveredSpecies() {
+        discoveredSpeciesKeys.removeAll()
     }
 
     private static func normalizeMovedPlant(_ plant: inout Plant, destination: Room) {

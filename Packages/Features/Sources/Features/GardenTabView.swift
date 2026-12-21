@@ -6,7 +6,7 @@ public enum GardenSection: String, CaseIterable, Sendable {
     case house = "Casa"
 }
 
-/// Pestaña unificada "Jardín" que agrupa Plantas y Casa en un solo NavigationStack.
+/// Pestaña unificada "Jardín" con cabecera de agua viva y selector entre Plantas y Casa.
 public struct GardenTabView: View {
     @Bindable private var store: GardenStore
     @State private var selectedSection: GardenSection
@@ -22,6 +22,8 @@ public struct GardenTabView: View {
     public var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                gardenWaterHeader
+
                 HStack(spacing: SaviaSpacing.sm) {
                     SaviaChip(
                         "Plantas",
@@ -46,6 +48,25 @@ public struct GardenTabView: View {
                     .accessibilityLabel("Sección Casa")
 
                     Spacer()
+
+                    if selectedSection == .plants && !store.rooms.isEmpty {
+                        Button {
+                            showingAddPlant = true
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "plus")
+                                    .font(SaviaTypography.caption)
+                                Text("Añadir")
+                                    .font(SaviaTypography.caption)
+                            }
+                            .foregroundStyle(SaviaColor.onPrimary)
+                            .padding(.horizontal, SaviaSpacing.md)
+                            .frame(minHeight: SaviaTouchTarget.minSize)
+                            .background(SaviaColor.primary, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Añadir planta")
+                    }
                 }
                 .padding(.horizontal, SaviaSpacing.lg)
                 .padding(.vertical, SaviaSpacing.sm)
@@ -61,25 +82,62 @@ public struct GardenTabView: View {
                 }
             }
             .background(SaviaColor.bg)
-            .navigationTitle("Jardín")
-            .toolbar {
-                if selectedSection == .plants && !store.rooms.isEmpty {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            showingAddPlant = true
-                        } label: {
-                            Label("Añadir planta", systemImage: "plus")
-                        }
-                        .accessibilityLabel("Añadir planta")
-                    }
-                }
-            }
+            .ignoresSafeArea(edges: .top)
+            #if os(iOS)
+            .toolbar(.hidden, for: .navigationBar)
+            #endif
             .sheet(isPresented: $showingAddPlant) {
                 AddPlantSheet(store: store, defaultRoomID: nil)
             }
             .onChange(of: store.house == nil) { _, isNil in
                 if !hasUserPickedSection {
                     selectedSection = isNil ? .house : .plants
+                }
+            }
+        }
+    }
+
+    private var gardenWaterHeader: some View {
+        let houseTitle = store.house?.name.uppercased() ?? "TU RINCÓN BOTÁNICO"
+        let plantCount = store.plants.count
+        let roomCount = store.rooms.count
+        let plantsLabel = plantCount == 1 ? "1 planta" : "\(plantCount) plantas"
+        let roomsLabel = roomCount == 1 ? "1 estancia" : "\(roomCount) estancias"
+        let avgHydration = store.averageGardenHydrationPercent()
+
+        return SaviaWaterHeader(mood: .gardenStream) {
+            HStack(alignment: .bottom, spacing: SaviaSpacing.md) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("ARROYO DEL JARDÍN · \(houseTitle)")
+                        .font(SaviaTypography.micro)
+                        .tracking(0.8)
+                        .foregroundStyle(SaviaColor.onHeaderMuted)
+
+                    Text("Jardín")
+                        .font(SaviaTypography.display)
+                        .foregroundStyle(SaviaColor.onHeader)
+
+                    Text("\(plantsLabel) · \(roomsLabel)")
+                        .font(SaviaTypography.subhead)
+                        .foregroundStyle(SaviaColor.onHeaderMuted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if !store.plants.isEmpty {
+                    HStack(spacing: 5) {
+                        Image(systemName: "drop.fill")
+                            .font(SaviaTypography.caption)
+                            .foregroundStyle(SaviaColor.water)
+                            .accessibilityHidden(true)
+                        Text("\(avgHydration)%")
+                            .font(SaviaTypography.bodyStrong)
+                            .foregroundStyle(SaviaColor.text)
+                    }
+                    .padding(.horizontal, SaviaSpacing.md)
+                    .padding(.vertical, 8)
+                    .background(SaviaColor.surface, in: Capsule())
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Hidratación media del jardín \(avgHydration) por ciento")
                 }
             }
         }

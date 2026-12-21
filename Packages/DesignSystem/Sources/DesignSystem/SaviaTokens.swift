@@ -50,6 +50,18 @@ public enum SaviaColor: Sendable {
     public static let hankoPaper = adaptive(light: 0xFFF9F0, dark: 0xFFF9F0)
     public static let leafHighlight = adaptive(light: 0x4CD462, dark: 0x7AE888)
 
+    public static let gardenStreamTop = adaptive(light: 0x164E3F, dark: 0x0F382D)
+    public static let gardenStreamBottom = adaptive(light: 0x297D60, dark: 0x1D5C46)
+    public static let pondTop = adaptive(light: 0x104556, dark: 0x0C3340)
+    public static let pondBottom = adaptive(light: 0x1F7682, dark: 0x175962)
+    public static let sanctuaryTop = adaptive(light: 0x1B3538, dark: 0x112325)
+    public static let sanctuaryBottom = adaptive(light: 0x2E5955, dark: 0x20403D)
+    public static let onHeader = adaptive(light: 0xFFFFFF, dark: 0xFFFFFF)
+    public static let onHeaderMuted = adaptive(light: 0xD8F3EE, dark: 0xCBEAE4)
+    public static let streamPillTop = adaptive(light: 0xE3F4FE, dark: 0x1A3A4F)
+    public static let streamPillBottom = adaptive(light: 0xC4E6FB, dark: 0x142D3E)
+    public static let streamPillBorder = adaptive(light: 0x6BC2F5, dark: 0x4EA8DE)
+
     fileprivate static func hex(_ value: UInt32) -> Color {
         Color(
             red: Double((value >> 16) & 0xFF) / 255.0,

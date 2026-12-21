@@ -149,6 +149,12 @@ struct SwiftDataRepositoryTests {
 
         await repo.deleteAllWishlist()
         #expect(await repo.fetchWishlist().isEmpty)
+
+        try await repo.markSpeciesDiscovered("Lavandula angustifolia")
+        try await repo.markSpeciesDiscovered("lavandula ANGUSTIFOLIA")
+        #expect(await repo.fetchDiscoveredSpeciesKeys() == ["lavandula angustifolia"])
+        await repo.clearDiscoveredSpecies()
+        #expect(await repo.fetchDiscoveredSpeciesKeys().isEmpty)
     }
 }
 #endif

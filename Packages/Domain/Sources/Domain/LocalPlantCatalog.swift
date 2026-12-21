@@ -356,6 +356,16 @@ public enum LocalPlantCatalog {
         entry(for: scientificName)?.careGuide
     }
 
+    /// Número de lámina Pokédex (1...36) dentro del catálogo local (@REQ-053).
+    public static func pokedexNumber(for scientificName: String) -> Int? {
+        let key = normalize(scientificName)
+        guard !key.isEmpty else { return nil }
+        if let idx = allEntries.firstIndex(where: { normalize($0.species.scientificName) == key }) {
+            return idx + 1
+        }
+        return nil
+    }
+
     public static func searchSpecies(_ query: String, limit: Int = 8) -> [Species] {
         let cleaned = normalize(query)
         guard !cleaned.isEmpty else {
