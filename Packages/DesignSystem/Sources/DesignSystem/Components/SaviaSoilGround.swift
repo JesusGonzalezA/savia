@@ -104,7 +104,7 @@ public struct SaviaSoilGround<Content: View>: View {
                             .allowsHitTesting(false)
                         }
                     }
-                    .frame(width: geo.size.width, height: geo.size.height)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
                     .clipped()
                     // Máscara superior progresiva para evitar línea recta al solaparse bajo SaviaSkyHero
                     .mask {

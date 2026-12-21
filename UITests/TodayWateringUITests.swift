@@ -34,8 +34,10 @@ final class TodayWateringUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Salón"].exists)
 
         // @REQ-102 Vista Calendario mensual de riego y navegación a la ficha de la planta
+        let todayTabMinY = app.buttons["Vista Hoy"].frame.minY
         app.buttons["Vista Calendario"].tap()
         XCTAssertTrue(app.buttons["Mes siguiente"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["Vista Hoy"].frame.minY, todayTabMinY, accuracy: 1.5)
         let calendarPlant = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Ver ficha de Monsti'")).firstMatch
         XCTAssertTrue(calendarPlant.waitForExistence(timeout: 5))
         calendarPlant.tap()

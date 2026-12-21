@@ -39,6 +39,7 @@ Característica: Pantalla Hoy con avisos de riego, calendario y marcar como hech
     Dado que tengo "Moni" en "Salón" con riego previsto hoy
     Cuando cambio a la vista "Calendario" dentro de "Hoy"
     Entonces veo el mes actual con los días que tienen riego marcados con un icono de gota y contador
+    Y la transición superior del fondo de tierra mantiene el mismo recorte y alineación que en la vista "Hoy"
     Y al pulsar un día veo qué plantas toca regar, su estancia y sus mililitros
     Y al pulsar una planta se abre su ficha mostrando su próximo riego
     Y puedo avanzar o retroceder de mes
