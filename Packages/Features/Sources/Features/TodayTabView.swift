@@ -16,6 +16,7 @@ public struct TodayTabView: View {
     @State private var doctorPlantTarget: Plant?
     @State private var moistureCheckTarget: WateringTask?
     @State private var showingBulkMoistureCheck = false
+    @State private var expandedAdviceGroupIDs: Set<String> = []
     @State private var waterCelebrationTrigger = 0
     @State private var isCelebratingWater = false
 
@@ -471,42 +472,202 @@ public struct TodayTabView: View {
         }
     }
 
+    private struct AdviceGroup: Identifiable {
+        let id: String
+        let kind: EnvironmentAdviceKind
+        let roomID: UUID
+        let items: [EnvironmentAdvice]
+
+        var suggestedRoomID: UUID? {
+            items.compactMap(\.suggestedRoomID).first
+        }
+
+        var suggestedRoomName: String? {
+            items.compactMap(\.suggestedRoomName).first
+        }
+
+        var temperatureCelsius: Double? {
+            items.compactMap(\.temperatureCelsius).first
+        }
+    }
+
+    private var groupedAdvice: [AdviceGroup] {
+        let combined = store.environmentAdvice + store.relocationAdvice
+        var order: [String] = []
+        var buckets: [String: [EnvironmentAdvice]] = [:]
+
+        for item in combined {
+            let key = "\(item.kind.rawValue)-\(item.roomID.uuidString)"
+            guard !store.isAdviceGroupDismissed(key: key) else { continue }
+            if buckets[key] == nil {
+                order.append(key)
+            }
+            buckets[key, default: []].append(item)
+        }
+
+        return order.compactMap { key in
+            guard let items = buckets[key], let first = items.first else { return nil }
+            return AdviceGroup(id: key, kind: first.kind, roomID: first.roomID, items: items)
+        }
+    }
+
     @ViewBuilder
     private var adviceSection: some View {
-        let combined = store.environmentAdvice + store.relocationAdvice
-        if !combined.isEmpty {
+        let groups = groupedAdvice
+        if !groups.isEmpty {
             VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                Text("Consejos")
-                    .font(SaviaTypography.headline)
-                    .foregroundStyle(SaviaColor.onSoil)
+                HStack {
+                    Text("Consejos")
+                        .font(SaviaTypography.headline)
+                        .foregroundStyle(SaviaColor.onSoil)
+                    Spacer()
+                    Text("Desliza para marcar hecho")
+                        .font(SaviaTypography.caption)
+                        .foregroundStyle(SaviaColor.onSoilMuted)
+                }
 
-                ForEach(Array(combined.enumerated()), id: \.offset) { _, item in
-                    let fullMessage: String = {
-                        if let suggested = item.suggestedRoomName {
-                            return "\(item.message) Sugerencia: mover a \(suggested)."
+                ForEach(groups) { group in
+                    SwipeableAdviceCard(onComplete: {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            store.dismissAdviceGroup(key: group.id)
                         }
-                        return item.message
-                    }()
-                    VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
-                        SaviaBanner(
-                            variant: bannerVariant(for: item.kind),
-                            title: adviceTitle(for: item.kind),
-                            message: fullMessage,
-                            icon: adviceIcon(for: item.kind)
-                        )
-                        if item.kind == .deployAwning || item.kind == .retractAwning {
-                            SaviaButton(
-                                item.kind == .deployAwning ? "Marcar toldo bajado" : "Marcar toldo recogido",
-                                variant: .secondary,
-                                size: .compact,
-                                icon: "sun.haze"
-                            ) {
-                                Task { try? await store.toggleAwning(roomID: item.roomID) }
+                    }) {
+                        adviceCardContent(for: group)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func adviceCardContent(for group: AdviceGroup) -> some View {
+        let isMultiple = group.items.count > 1
+        let isExpanded = expandedAdviceGroupIDs.contains(group.id)
+        let roomName = store.room(for: group.roomID)?.name ?? "la estancia"
+        let plantNames: [String] = group.items.compactMap { item in
+            item.plantID.map { store.displayName(forPlantID: $0) }
+        }
+
+        let title: String = isMultiple
+            ? "\(adviceTitle(for: group.kind)) · \(group.items.count) plantas"
+            : adviceTitle(for: group.kind)
+
+        let message: String = {
+            if !isMultiple, let item = group.items.first {
+                if let suggested = item.suggestedRoomName {
+                    return "\(item.message) Sugerencia: mover a \(suggested)."
+                }
+                return item.message
+            }
+            let joinedNames = formattedList(plantNames)
+            let tempPrefix: String = {
+                if group.kind == .frostWarning, let t = group.temperatureCelsius {
+                    return "Mínima de \(Int(t.rounded())) °C · "
+                }
+                return ""
+            }()
+            let suggestionSuffix = group.suggestedRoomName.map { " Sugerencia: mover a \($0)." } ?? ""
+            return "\(tempPrefix)\(joinedNames) en \(roomName).\(suggestionSuffix)"
+        }()
+
+        VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+            ZStack(alignment: .topTrailing) {
+                SaviaBanner(
+                    variant: bannerVariant(for: group.kind),
+                    title: title,
+                    message: message,
+                    icon: adviceIcon(for: group.kind)
+                )
+
+                if isMultiple {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            if isExpanded {
+                                expandedAdviceGroupIDs.remove(group.id)
+                            } else {
+                                expandedAdviceGroupIDs.insert(group.id)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                            .font(SaviaTypography.caption.weight(.bold))
+                            .foregroundStyle(SaviaColor.textMuted)
+                            .frame(width: SaviaTouchTarget.minSize, height: SaviaTouchTarget.minSize)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isExpanded ? "Colapsar \(title)" : "Ver plantas de \(title)")
+                }
+            }
+
+            if isMultiple && isExpanded {
+                VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                    ForEach(Array(group.items.enumerated()), id: \.offset) { _, item in
+                        if let plantID = item.plantID {
+                            let name = store.displayName(forPlantID: plantID)
+                            HStack(spacing: SaviaSpacing.sm) {
+                                Text("• \(name)")
+                                    .font(SaviaTypography.subhead.weight(.semibold))
+                                    .foregroundStyle(SaviaColor.onSoil)
+                                Spacer()
+                                if let destID = item.suggestedRoomID, let destName = item.suggestedRoomName {
+                                    SaviaButton("Mover a \(destName)", variant: .secondary, size: .compact, icon: "arrow.right") {
+                                        Task { try? await store.movePlant(id: plantID, toRoom: destID) }
+                                    }
+                                    .accessibilityLabel("Mover \(name) a \(destName)")
+                                }
                             }
                         }
                     }
                 }
+                .padding(.horizontal, SaviaSpacing.sm)
+                .padding(.vertical, SaviaSpacing.xs)
             }
+
+            // Botones de acción rápida según el tipo de consejo
+            HStack(spacing: SaviaSpacing.sm) {
+                if group.kind == .ventilateRoom {
+                    SaviaButton("Hecho", variant: .secondary, size: .compact, icon: "checkmark") {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            store.dismissAdviceGroup(key: group.id)
+                        }
+                    }
+                    .accessibilityLabel("Marcar ventilación de \(roomName) como hecha")
+                }
+
+                if group.kind == .deployAwning || group.kind == .retractAwning {
+                    SaviaButton(
+                        group.kind == .deployAwning ? "Marcar toldo bajado" : "Marcar toldo recogido",
+                        variant: .secondary,
+                        size: .compact,
+                        icon: "sun.haze"
+                    ) {
+                        Task { try? await store.toggleAwning(roomID: group.roomID) }
+                    }
+                }
+
+                if let destID = group.suggestedRoomID, let destName = group.suggestedRoomName {
+                    let movableIDs = group.items.compactMap(\.plantID)
+                    if !movableIDs.isEmpty {
+                        let buttonLabel = movableIDs.count > 1 ? "Mover todas a \(destName)" : "Mover a \(destName)"
+                        SaviaButton(buttonLabel, variant: .secondary, size: .compact, icon: "arrow.right") {
+                            Task { try? await store.movePlants(ids: movableIDs, toRoom: destID) }
+                        }
+                        .accessibilityLabel(buttonLabel)
+                    }
+                }
+            }
+        }
+    }
+
+    private func formattedList(_ names: [String]) -> String {
+        switch names.count {
+        case 0: return ""
+        case 1: return names[0]
+        case 2: return "\(names[0]) y \(names[1])"
+        default:
+            let head = names.dropLast().joined(separator: ", ")
+            return "\(head) y \(names.last ?? "")"
         }
     }
 
@@ -716,5 +877,59 @@ private struct BulkSubstrateCheckSheet: View {
             }
         }
         .presentationDetents([.medium])
+    }
+}
+
+/// Contenedor con gesto horizontal suave para marcar un consejo como hecho deslizando la tarjeta.
+private struct SwipeableAdviceCard<Content: View>: View {
+    let onComplete: () -> Void
+    @ViewBuilder let content: Content
+
+    @State private var dragOffset: CGFloat = 0
+    private let dismissThreshold: CGFloat = 84
+
+    var body: some View {
+        ZStack {
+            if abs(dragOffset) > 6 {
+                HStack {
+                    if dragOffset < 0 { Spacer() }
+                    Label("Hecho", systemImage: "checkmark.circle.fill")
+                        .font(SaviaTypography.bodyStrong)
+                        .foregroundStyle(SaviaColor.onPrimary)
+                        .padding(.horizontal, SaviaSpacing.lg)
+                    if dragOffset > 0 { Spacer() }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(
+                    SaviaColor.primary,
+                    in: RoundedRectangle(cornerRadius: SaviaRadius.md, style: .continuous)
+                )
+            }
+
+            content
+                .offset(x: dragOffset)
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 16, coordinateSpace: .local)
+                        .onChanged { value in
+                            guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                            dragOffset = value.translation.width
+                        }
+                        .onEnded { value in
+                            if abs(value.translation.width) >= dismissThreshold {
+                                #if os(iOS)
+                                let generator = UIImpactFeedbackGenerator(style: .light)
+                                generator.impactOccurred()
+                                #endif
+                                onComplete()
+                            }
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                                dragOffset = 0
+                            }
+                        }
+                )
+        }
+        .accessibilityAction(named: "Marcar consejo como hecho") {
+            onComplete()
+        }
     }
 }

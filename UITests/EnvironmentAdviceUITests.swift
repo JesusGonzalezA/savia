@@ -60,8 +60,19 @@ final class EnvironmentAdviceUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Consejos"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Ventila Pasillo'")).firstMatch.exists)
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'junto a la calefacción activa'")).firstMatch.exists)
-        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Aviso de helada'")).firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Aviso de helada (-1 °C)'")).firstMatch.exists)
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Sugerencia: mover a Terraza'")).firstMatch.exists)
+
+        // Acción rápida "Hecho" en ventilación y "Mover a Terraza" en consejo de reubicación
+        let ventilateDone = app.buttons["Marcar ventilación de Pasillo como hecha"]
+        XCTAssertTrue(ventilateDone.waitForExistence(timeout: 3))
+        ventilateDone.tap()
+        XCTAssertFalse(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Ventila Pasillo'")).firstMatch.waitForExistence(timeout: 2))
+
+        let quickMove = app.buttons["Mover a Terraza"]
+        XCTAssertTrue(quickMove.waitForExistence(timeout: 3))
+        quickMove.tap()
+        XCTAssertFalse(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Sugerencia: mover a Terraza'")).firstMatch.waitForExistence(timeout: 2))
 
         // 4. Ajustes: verificar exportación y borrar todos los datos (#29 local, #30)
         app.buttons["savia_tab_ajustes"].tap()

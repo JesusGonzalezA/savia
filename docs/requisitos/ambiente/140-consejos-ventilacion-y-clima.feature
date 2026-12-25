@@ -31,7 +31,13 @@ Característica: Consejos de ventilación, climatización activa, heladas y olas
     Dado que tengo "Albahaca" (sensible al frío) en "Terraza" (exterior)
     Y que la previsión anuncia temperaturas de 1 °C o inferiores esta noche
     Cuando se evalúan los consejos de ambiente del día
-    Entonces se genera un aviso de helada recomendando proteger o meter dentro a "Albahaca"
+    Entonces se genera un aviso de helada indicando la temperatura mínima prevista y recomendando proteger o meter dentro a "Albahaca"
+
+  Escenario: Colapsar consejos repetidos y marcar consejos como hechos por botón o gesto
+    Dado que tengo varias plantas con el mismo consejo en la pantalla "Hoy" y un aviso de ventilación
+    Cuando consulto la sección "Consejos" en "Hoy"
+    Entonces los avisos iguales se agrupan en una tarjeta colapsable con el listado de plantas afectadas
+    Y puedo marcar la ventilación o cualquier consejo como hecho con un botón o deslizando la tarjeta
 
   Escenario: No mostrar aviso de helada para plantas en interior o resistentes al frío
     Dado que tengo "Moni" en "Salón" (interior) y "Romero" (resistente al frío) en "Terraza" (exterior)

@@ -159,20 +159,26 @@ public struct EnvironmentAdvice: Sendable, Equatable {
     public let kind: EnvironmentAdviceKind
     public let roomID: UUID
     public let plantID: UUID?
+    public let suggestedRoomID: UUID?
     public let suggestedRoomName: String?
+    public let temperatureCelsius: Double?
     public let message: String
 
     public init(
         kind: EnvironmentAdviceKind,
         roomID: UUID,
         plantID: UUID? = nil,
+        suggestedRoomID: UUID? = nil,
         suggestedRoomName: String? = nil,
+        temperatureCelsius: Double? = nil,
         message: String
     ) {
         self.kind = kind
         self.roomID = roomID
         self.plantID = plantID
+        self.suggestedRoomID = suggestedRoomID
         self.suggestedRoomName = suggestedRoomName
+        self.temperatureCelsius = temperatureCelsius
         self.message = message
     }
 }
@@ -238,15 +244,17 @@ public enum EnvironmentAdvisor {
                 break
             }
 
-            // 3. Aviso de helada solo para exterior y especies sensibles al frío.
+            // 3. Aviso de helada solo para exterior y especies sensibles al frío (incluye la mínima prevista).
             if room.placement == .outdoor,
                forecast.minTemperatureCelsius <= frostThresholdCelsius,
                needs?.coldSensitive == true {
+                let minTemp = Int(forecast.minTemperatureCelsius.rounded())
                 advice.append(EnvironmentAdvice(
                     kind: .frostWarning,
                     roomID: room.id,
                     plantID: plant.id,
-                    message: "Aviso de helada: protege o mete dentro a \(plant.baseDisplayName)."
+                    temperatureCelsius: forecast.minTemperatureCelsius,
+                    message: "Aviso de helada (\(minTemp) °C): protege o mete dentro a \(plant.baseDisplayName)."
                 ))
             }
 
@@ -255,10 +263,12 @@ public enum EnvironmentAdvisor {
                forecast.maxTemperatureCelsius >= heatwaveThresholdCelsius,
                !heatwaveRoomIDs.contains(room.id) {
                 heatwaveRoomIDs.insert(room.id)
+                let maxTemp = Int(forecast.maxTemperatureCelsius.rounded())
                 advice.append(EnvironmentAdvice(
                     kind: .heatwaveWarning,
                     roomID: room.id,
-                    message: "Ola de calor en \(room.name): busca sombra y vigila el sustrato."
+                    temperatureCelsius: forecast.maxTemperatureCelsius,
+                    message: "Ola de calor en \(room.name) (\(maxTemp) °C): busca sombra y vigila el sustrato."
                 ))
             }
         }
@@ -315,6 +325,8 @@ public enum EnvironmentAdvisor {
                 awningDeployed: awningDeployed
             )
 
+            let season = LightCalculator.season(forMonth: month, latitude: latitude)
+
             // 1. Planta exclusivamente de interior colocada en exterior.
             if needs.indoorOnly && room.placement == .outdoor {
                 let better = bestRoom(for: needs, excluding: room.id, in: rooms, latitude: latitude, month: month)
@@ -322,6 +334,7 @@ public enum EnvironmentAdvisor {
                     kind: .relocationMoveIndoors,
                     roomID: room.id,
                     plantID: plant.id,
+                    suggestedRoomID: better?.id,
                     suggestedRoomName: better?.name,
                     message: "\(plant.baseDisplayName) es una planta de interior."
                 ))
@@ -329,12 +342,15 @@ public enum EnvironmentAdvisor {
             }
 
             // 2. No tolera sol directo y recibe sol directo calculado.
-            if !needs.toleratesDirectSun && effectiveLight == .directSun {
+            // En invierno en latitudes no tropicales (p. ej. Granada), el sol bajo no quema hojas.
+            let canSunBurn = (season != .winter) || abs(latitude) < 23.5
+            if canSunBurn && !needs.toleratesDirectSun && effectiveLight == .directSun {
                 let better = bestRoom(for: needs, excluding: room.id, in: rooms, latitude: latitude, month: month)
                 advice.append(EnvironmentAdvice(
                     kind: .relocationDirectSunBurn,
                     roomID: room.id,
                     plantID: plant.id,
+                    suggestedRoomID: better?.id,
                     suggestedRoomName: better?.name,
                     message: "El sol directo puede quemar las hojas de \(plant.baseDisplayName)."
                 ))
@@ -348,6 +364,7 @@ public enum EnvironmentAdvisor {
                     kind: .relocationTooDark,
                     roomID: room.id,
                     plantID: plant.id,
+                    suggestedRoomID: better?.id,
                     suggestedRoomName: better?.name,
                     message: "\(plant.baseDisplayName) recibe poca luz en \(room.name)."
                 ))

@@ -29,6 +29,12 @@ Característica: Consejos de reubicación por luz calculada y ubicación interio
     Y que en mi casa también existe "Terraza" (exterior, despejada, orientada al sur)
     Cuando se evalúan los consejos de reubicación
     Entonces el consejo sugiere mover "Romero" a "Terraza"
+    Y puedo moverla directamente desde un botón de acción rápida en el propio consejo
+
+  Escenario: En invierno en latitudes medias no avisa de quemaduras por sol directo
+    Dado que tengo una "Mala madre" (no tolera sol directo fuerte) en una estancia soleada en diciembre en Granada
+    Cuando se evalúan los consejos de reubicación en invierno
+    Entonces no se genera ningún aviso de quemaduras por sol directo
 
   Escenario: No mostrar consejo de reubicación cuando la luz calculada encaja con la especie
     Dado que tengo "Monstera deliciosa" (interior, luz media) en "Salón" (interior, calle o edificios enfrente, cerca de la ventana)

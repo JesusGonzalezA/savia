@@ -189,12 +189,43 @@ struct EnvironmentAdvisorTests {
         let romeroTip = advice.first { $0.plantID == romero.id }
         #expect(romeroTip?.kind == .relocationTooDark)
         #expect(romeroTip?.suggestedRoomName == "Terraza")
+        #expect(romeroTip?.suggestedRoomID == terraza.id)
 
         let calatheaTip = advice.first { $0.plantID == calathea.id }
         #expect(calatheaTip?.kind == .relocationMoveIndoors)
         #expect(calatheaTip?.suggestedRoomName == "Salón")
+        #expect(calatheaTip?.suggestedRoomID == salon.id)
 
         #expect(advice.contains { $0.plantID == monstera.id } == false)
+    }
+
+    @Test("En invierno en Granada no avisa de quemaduras por sol directo a una Mala madre (@REQ-141)")
+    func noWinterSunburnInGranada() throws {
+        let salon = try Room(name: "Salón", placement: .indoor, orientation: .south, skyObstruction: .openSky)
+        let malaMadre = try Plant(
+            species: try Species(scientificName: "Chlorophytum comosum", commonName: "Cinta"),
+            roomID: salon.id,
+            lightExposure: .windowSill
+        )
+        let needs = [malaMadre.id: SpeciesEnvironmentNeeds.forSpecies("Chlorophytum comosum")]
+
+        let winterAdvice = EnvironmentAdvisor.relocationAdvice(
+            rooms: [salon],
+            plants: [malaMadre],
+            needsByPlantID: needs,
+            latitude: 37.18,
+            month: 12
+        )
+        #expect(winterAdvice.contains { $0.kind == .relocationDirectSunBurn } == false)
+
+        let summerAdvice = EnvironmentAdvisor.relocationAdvice(
+            rooms: [salon],
+            plants: [malaMadre],
+            needsByPlantID: needs,
+            latitude: 37.18,
+            month: 7
+        )
+        #expect(summerAdvice.contains { $0.kind == .relocationDirectSunBurn } == true)
     }
 
     @Test("Necesidades por especie y aviso al mover a estancia incompatible (@REQ-047 @REQ-141)")

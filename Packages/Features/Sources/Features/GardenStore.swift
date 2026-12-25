@@ -22,6 +22,7 @@ public final class GardenStore {
     public private(set) var careRecommendations: [CareRecommendation] = []
     public private(set) var environmentAdvice: [EnvironmentAdvice] = []
     public private(set) var relocationAdvice: [EnvironmentAdvice] = []
+    public private(set) var dismissedAdviceKeys: Set<String> = []
     public private(set) var reminderSettings: DailyReminderSettings = DailyReminderSettings()
     public private(set) var notificationPermissionDenied = false
     public private(set) var hasLoadedInitialData = false
@@ -90,6 +91,7 @@ public final class GardenStore {
         let allHistory = await fetchedHistory
         wateringHistoryByPlant = Dictionary(grouping: allHistory, by: \.plantID)
         dueFollowUps = DiagnosisAdvisor.dueFollowUps(diagnoses: diagnoses, now: .now)
+        dismissedAdviceKeys = loadDismissedAdviceKeys(for: .now)
         hasLoadedInitialData = true
 
         if isUITestMode {
@@ -805,6 +807,39 @@ public final class GardenStore {
         target.isAwningDeployed.toggle()
         try await repository.updateRoom(target)
         await load()
+    }
+
+    /// Marca un consejo (o grupo de consejos) como hecho durante el día de hoy.
+    public func dismissAdviceGroup(key: String, now: Date = .now) {
+        dismissedAdviceKeys.insert(key)
+        if !isUITestMode {
+            let storageKey = Self.dismissedAdviceStorageKey(for: now)
+            UserDefaults.standard.set(Array(dismissedAdviceKeys), forKey: storageKey)
+        }
+    }
+
+    public func isAdviceGroupDismissed(key: String) -> Bool {
+        dismissedAdviceKeys.contains(key)
+    }
+
+    /// Mueve varias plantas de golpe a una estancia sugerida desde un consejo agrupado.
+    public func movePlants(ids: [UUID], toRoom destinationRoomID: UUID) async throws {
+        for id in ids {
+            try await repository.movePlant(id: id, toRoom: destinationRoomID)
+        }
+        await load()
+    }
+
+    private func loadDismissedAdviceKeys(for date: Date) -> Set<String> {
+        guard !isUITestMode else { return dismissedAdviceKeys }
+        let storageKey = Self.dismissedAdviceStorageKey(for: date)
+        let saved = UserDefaults.standard.stringArray(forKey: storageKey) ?? []
+        return Set(saved)
+    }
+
+    private static func dismissedAdviceStorageKey(for date: Date) -> String {
+        let comps = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return "dev.savia.dismissedAdvice.\(comps.year ?? 0)-\(comps.month ?? 0)-\(comps.day ?? 0)"
     }
 
     public func updateReminder(isEnabled: Bool, hour: Int, minute: Int) async {
