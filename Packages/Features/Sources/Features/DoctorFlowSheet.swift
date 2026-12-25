@@ -25,13 +25,15 @@ public struct DoctorFlowSheet: View {
     #if os(iOS)
     @State private var galleryItem: PhotosPickerItem?
     @State private var showingCamera = false
+    @State private var cameraInitialStepIndex = 0
+    @State private var previewingSlotIndex: Int?
     @State private var cameraNotice: String?
     #endif
 
-    private let slotDefinitions: [(index: Int, title: String, hint: String, optional: Bool)] = [
-        (0, "Plano general", "Planta entera, maceta y luz de la estancia", false),
-        (1, "Hoja de cerca", "Enfoca las manchas o el envés afectado", false),
-        (2, "Tierra y tallos", "Base del tallo y estado del sustrato", true),
+    private let slotDefinitions: [(index: Int, shortTitle: String, title: String, hint: String, instruction: String, optional: Bool)] = [
+        (0, "General", "Plano general", "Planta entera, maceta y luz de la estancia", "Aléjate 1 metro: que se vea toda la planta, la maceta y la luz natural.", false),
+        (1, "Hoja", "Hoja de cerca", "Enfoca las manchas o el envés afectado", "Acércate a 15 cm de una hoja con manchas, bichitos o amarilleo.", false),
+        (2, "Tierra", "Tierra y tallos", "Base del tallo y estado del sustrato", "Apunta a la base del tallo y el sustrato (puedes saltarla si no hace falta).", true),
     ]
 
     public init(store: GardenStore, plant: Plant) {
@@ -96,8 +98,34 @@ public struct DoctorFlowSheet: View {
                 }
             }
             .fullScreenCover(isPresented: $showingCamera) {
-                CameraPickerView { capturedJPEG in
-                    assignPhoto(capturedJPEG)
+                GuidedDoctorCameraView(
+                    steps: guidedCameraSteps,
+                    capturedPhotos: $photoSlots,
+                    initialStepIndex: cameraInitialStepIndex
+                )
+            }
+            .sheet(
+                isPresented: Binding(
+                    get: { previewingSlotIndex != nil },
+                    set: { if !$0 { previewingSlotIndex = nil } }
+                )
+            ) {
+                if let index = previewingSlotIndex,
+                   let data = photoSlots[index],
+                   let slot = slotDefinitions.first(where: { $0.index == index }) {
+                    DoctorPhotoLightboxSheet(
+                        title: slot.title,
+                        hint: slot.hint,
+                        photoData: data,
+                        onRetake: {
+                            previewingSlotIndex = nil
+                            openGuidedCamera(startingAt: index)
+                        },
+                        onDelete: {
+                            photoSlots.removeValue(forKey: index)
+                            previewingSlotIndex = nil
+                        }
+                    )
                 }
             }
             #endif
@@ -166,18 +194,50 @@ public struct DoctorFlowSheet: View {
 
     // MARK: - Paso 2: Fotos
 
+    #if os(iOS)
+    private var guidedCameraSteps: [GuidedPhotoStep] {
+        slotDefinitions.map { slot in
+            let style: GuidedPhotoStep.ReticleStyle = switch slot.index {
+            case 0: .fullPlant
+            case 1: .leafMacro
+            default: .soilBase
+            }
+            return GuidedPhotoStep(
+                id: slot.index,
+                shortTitle: slot.shortTitle,
+                title: slot.title,
+                instruction: slot.instruction,
+                isOptional: slot.optional,
+                reticleStyle: style
+            )
+        }
+    }
+
+    private func openGuidedCamera(startingAt index: Int? = nil) {
+        cameraNotice = nil
+        let target = index ?? slotDefinitions.first(where: { photoSlots[$0.index] == nil })?.index ?? 0
+        switch CameraAvailability.status() {
+        case .available:
+            cameraInitialStepIndex = target
+            showingCamera = true
+        case .denied:
+            cameraNotice = "Activa el permiso de cámara para Savia en los Ajustes del iPhone o elige una foto de galería."
+        case .unavailable:
+            cameraNotice = "Este dispositivo no tiene cámara disponible. Elige una foto de galería."
+        }
+    }
+    #endif
+
     private var photosStep: some View {
         VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
-            Text("Añade de 1 a 3 fotos")
-                .font(SaviaTypography.title)
-                .foregroundStyle(SaviaColor.text)
-
-            SaviaBanner(
-                variant: .info,
-                title: "Privacidad y consejo de foto",
-                message: "Usa luz natural sin flash. Eliminamos los metadatos y la ubicación GPS de cada foto antes de enviarla.",
-                icon: "lock.shield.fill"
-            )
+            VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                Text("Haz las fotos en una sola sesión")
+                    .font(SaviaTypography.title)
+                    .foregroundStyle(SaviaColor.text)
+                Text("Abre la cámara una sola vez: te guiaremos foto a foto y podrás ver o repetir cualquiera antes de analizar.")
+                    .font(SaviaTypography.subhead)
+                    .foregroundStyle(SaviaColor.textMuted)
+            }
 
             #if os(iOS)
             if let cameraNotice {
@@ -189,19 +249,15 @@ public struct DoctorFlowSheet: View {
                 )
             }
 
-            if photoSlots.count < 3 {
-                SaviaButton("Hacer foto con la cámara", icon: "camera.fill", fullWidth: true) {
-                    cameraNotice = nil
-                    switch CameraAvailability.status() {
-                    case .available:
-                        showingCamera = true
-                    case .denied:
-                        cameraNotice = "Activa el permiso de cámara para Savia en los Ajustes del iPhone o elige una foto de galería."
-                    case .unavailable:
-                        cameraNotice = "Este dispositivo no tiene cámara disponible. Elige una foto de galería."
-                    }
-                }
+            SaviaButton(
+                photoSlots.isEmpty ? "Abrir cámara guiada" : (photoSlots.count < 3 ? "Completar fotos con cámara" : "Revisar o repetir en cámara"),
+                icon: "camera.viewfinder",
+                fullWidth: true
+            ) {
+                openGuidedCamera()
+            }
 
+            if photoSlots.count < 3 {
                 PhotosPicker(selection: $galleryItem, matching: .images, photoLibrary: .shared()) {
                     HStack(spacing: SaviaSpacing.sm) {
                         Image(systemName: "photo.on.rectangle")
@@ -220,22 +276,146 @@ public struct DoctorFlowSheet: View {
             }
             #endif
 
-            ForEach(slotDefinitions, id: \.index) { slot in
-                SaviaPhotoSlot(
-                    title: slot.title,
-                    hint: slot.hint,
-                    isOptional: slot.optional,
-                    isFilled: photoSlots[slot.index] != nil
-                ) {
-                    if photoSlots[slot.index] != nil {
-                        photoSlots.removeValue(forKey: slot.index)
-                    } else {
+            VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                ForEach(slotDefinitions, id: \.index) { slot in
+                    doctorPhotoCard(slot: slot)
+                }
+            }
+
+            SaviaBanner(
+                variant: .info,
+                title: "Privacidad de tus fotos",
+                message: "Eliminamos los metadatos EXIF y la ubicación GPS de cada foto antes de enviarla.",
+                icon: "lock.shield.fill"
+            )
+        }
+    }
+
+    private func doctorPhotoCard(
+        slot: (index: Int, shortTitle: String, title: String, hint: String, instruction: String, optional: Bool)
+    ) -> some View {
+        let data = photoSlots[slot.index]
+
+        return SaviaCard(isSelected: data != nil, isCompact: true) {
+            HStack(spacing: SaviaSpacing.md) {
+                Button {
+                    if data != nil {
+                        #if os(iOS)
+                        previewingSlotIndex = slot.index
+                        #endif
+                    } else if store.isUITestMode {
                         photoSlots[slot.index] = makeSampleJPEG(tag: UInt8(slot.index + 1))
+                        errorMessage = nil
+                    } else {
+                        #if os(iOS)
+                        openGuidedCamera(startingAt: slot.index)
+                        #else
+                        photoSlots[slot.index] = makeSampleJPEG(tag: UInt8(slot.index + 1))
+                        #endif
                     }
-                    errorMessage = nil
+                } label: {
+                    HStack(spacing: SaviaSpacing.md) {
+                        photoThumbnail(data: data, stepNumber: slot.index + 1)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: SaviaSpacing.xs) {
+                                Text("\(slot.index + 1). \(slot.title)")
+                                    .font(SaviaTypography.bodyStrong)
+                                    .foregroundStyle(SaviaColor.text)
+                                if slot.optional {
+                                    Text("Opcional")
+                                        .font(SaviaTypography.caption)
+                                        .foregroundStyle(SaviaColor.textMuted)
+                                }
+                            }
+                            Text(data == nil ? slot.hint : "Foto lista · pulsa para ver en grande")
+                                .font(SaviaTypography.caption)
+                                .foregroundStyle(data == nil ? SaviaColor.textMuted : SaviaColor.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(slot.title), \(slot.hint), \(data == nil ? "sin foto" : "foto capturada")")
+
+                if data != nil {
+                    HStack(spacing: 4) {
+                        #if os(iOS)
+                        Button {
+                            openGuidedCamera(startingAt: slot.index)
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .font(SaviaTypography.bodyStrong)
+                                .foregroundStyle(SaviaColor.primary)
+                                .frame(width: SaviaTouchTarget.minSize, height: SaviaTouchTarget.minSize)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Repetir foto \(slot.title)")
+                        #endif
+
+                        Button {
+                            photoSlots.removeValue(forKey: slot.index)
+                            errorMessage = nil
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(SaviaTypography.bodyStrong)
+                                .foregroundStyle(SaviaColor.danger)
+                                .frame(width: SaviaTouchTarget.minSize, height: SaviaTouchTarget.minSize)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Borrar foto \(slot.title)")
+                    }
+                } else {
+                    Image(systemName: "camera")
+                        .font(SaviaTypography.bodyStrong)
+                        .foregroundStyle(SaviaColor.primary)
+                        .accessibilityHidden(true)
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func photoThumbnail(data: Data?, stepNumber: Int) -> some View {
+        #if os(iOS)
+        if let data, let uiImage = UIImage(data: data) {
+            Image(uiImage: uiImage)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 60, height: 60)
+                .clipShape(RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                        .strokeBorder(SaviaColor.primary, lineWidth: 2)
+                }
+        } else {
+            placeholderThumbnail(stepNumber: stepNumber, hasSyntheticData: data != nil)
+        }
+        #else
+        placeholderThumbnail(stepNumber: stepNumber, hasSyntheticData: data != nil)
+        #endif
+    }
+
+    private func placeholderThumbnail(stepNumber: Int, hasSyntheticData: Bool) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                .fill(hasSyntheticData ? SaviaColor.primaryTint : SaviaColor.surfaceSubtle)
+                .frame(width: 60, height: 60)
+            if hasSyntheticData {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(SaviaTypography.title)
+                    .foregroundStyle(SaviaColor.primary)
+            } else {
+                Text("\(stepNumber)")
+                    .font(SaviaTypography.headline)
+                    .foregroundStyle(SaviaColor.textMuted)
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     // MARK: - Paso 3: Diagnóstico
@@ -470,3 +650,57 @@ public struct DoctorFlowSheet: View {
         }
     }
 }
+
+#if os(iOS)
+private struct DoctorPhotoLightboxSheet: View {
+    let title: String
+    let hint: String
+    let photoData: Data
+    let onRetake: () -> Void
+    let onDelete: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: SaviaSpacing.lg) {
+                if let uiImage = UIImage(data: photoData) {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: SaviaRadius.lg, style: .continuous))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    SaviaEmptyState(
+                        icon: "photo",
+                        title: "Vista previa no disponible",
+                        message: "Esta foto está lista para analizarse."
+                    )
+                }
+
+                Text(hint)
+                    .font(SaviaTypography.subhead)
+                    .foregroundStyle(SaviaColor.textMuted)
+                    .multilineTextAlignment(.center)
+
+                HStack(spacing: SaviaSpacing.md) {
+                    SaviaButton("Repetir foto", variant: .secondary, icon: "arrow.clockwise", fullWidth: true) {
+                        onRetake()
+                    }
+                    SaviaButton("Borrar", variant: .destructive, icon: "trash", fullWidth: true) {
+                        onDelete()
+                    }
+                }
+            }
+            .padding(SaviaSpacing.lg)
+            .background(SaviaColor.bg)
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cerrar") { dismiss() }
+                }
+            }
+        }
+    }
+}
+#endif

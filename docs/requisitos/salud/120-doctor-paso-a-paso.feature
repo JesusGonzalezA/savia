@@ -14,6 +14,13 @@ Característica: Flujo guiado de doctor de plantas en 4 pasos
     Y veo un aviso claro de que el diagnóstico es orientativo
     Y puedo avanzar al paso 4 para programar el seguimiento
 
+  Escenario: Cámara guiada en una sola sesión para las 3 fotos del doctor
+    Dado que estoy en el paso 2 de fotos del doctor para "Moni"
+    Cuando abro la cámara guiada
+    Entonces hago las fotos de "Plano general", "Hoja de cerca" y "Tierra y tallos" sin cerrar la cámara entre tomas
+    Y veo instrucciones claras en pantalla para cada foto y una tira con las miniaturas capturadas
+    Y puedo revisar a pantalla completa, repetir o borrar cualquier foto antes de analizar
+
   Escenario: Las fotos se envían sin ubicación ni metadatos EXIF ni datos personales
     Dado que añado entre 1 y 3 fotos con ubicación GPS en el paso 2 del doctor
     Cuando la app envía la consulta para analizar la planta
