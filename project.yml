@@ -35,12 +35,17 @@ targets:
         SWIFT_VERSION: "6.0"
         SWIFT_STRICT_CONCURRENCY: complete
         GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_UIColorName: LaunchBackground
         INFOPLIST_KEY_CFBundleDisplayName: Savia
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.lifestyle
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Savia usa tu ubicación aproximada (~1 km) solo para consultar el tiempo de tu zona y ajustar los riegos."
         INFOPLIST_KEY_NSCameraUsageDescription: "Savia usa la cámara para hacer fotos de tus plantas e identificarlas o revisar su salud."
-        MARKETING_VERSION: "0.2.0"
-        CURRENT_PROJECT_VERSION: "2"
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Savia solo accede a las fotos concretas que elijas para identificar una planta o consultar su salud."
+        MARKETING_VERSION: "0.3.0"
+        CURRENT_PROJECT_VERSION: "3"
 
   SaviaUITests:
     type: bundle.ui-testing
