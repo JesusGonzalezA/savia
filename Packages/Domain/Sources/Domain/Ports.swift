@@ -159,6 +159,8 @@ public protocol GardenRepository: Sendable {
 
     func fetchWateringHistory(forPlant plantID: UUID?) async -> [WateringHistoryEvent]
     func recordWateringEvent(_ event: WateringHistoryEvent) async throws
+    func updateWateringEvent(_ event: WateringHistoryEvent) async throws
+    func deleteWateringEvent(id: UUID) async
 }
 
 public actor InMemoryGardenRepository: GardenRepository {
@@ -368,6 +370,18 @@ public actor InMemoryGardenRepository: GardenRepository {
 
     public func recordWateringEvent(_ event: WateringHistoryEvent) throws {
         wateringHistory.append(event)
+    }
+
+    public func updateWateringEvent(_ event: WateringHistoryEvent) throws {
+        if let index = wateringHistory.firstIndex(where: { $0.id == event.id }) {
+            wateringHistory[index] = event
+        } else {
+            wateringHistory.append(event)
+        }
+    }
+
+    public func deleteWateringEvent(id: UUID) {
+        wateringHistory.removeAll { $0.id == id }
     }
 
     private static func normalizeMovedPlant(_ plant: inout Plant, destination: Room) {

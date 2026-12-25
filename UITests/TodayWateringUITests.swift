@@ -80,6 +80,16 @@ final class TodayWateringUITests: XCTestCase {
         XCTAssertTrue(lessWaterFeedback.waitForExistence(timeout: 5))
         lessWaterFeedback.tap()
         XCTAssertTrue(app.staticTexts["Histórico reciente"].waitForExistence(timeout: 5))
+
+        // @REQ-102 Abrir el histórico de riego, borrar un riego erróneo y comprobar que vuelve a "Próximo riego: hoy"
+        let openHistory = app.buttons["Ver y editar histórico de riego"]
+        XCTAssertTrue(openHistory.waitForExistence(timeout: 5))
+        openHistory.tap()
+        let deleteWatered = app.buttons["Borrar registro Regada"]
+        XCTAssertTrue(deleteWatered.waitForExistence(timeout: 5))
+        deleteWatered.tap()
+        app.buttons["Cerrar"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Próximo riego: hoy'")).firstMatch.waitForExistence(timeout: 5))
     }
 
     @MainActor

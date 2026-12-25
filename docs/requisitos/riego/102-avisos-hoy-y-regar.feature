@@ -25,6 +25,12 @@ Característica: Pantalla Hoy con avisos de riego, calendario y marcar como hech
     Entonces "Moni" desaparece de la lista "Regar hoy"
     Y en la ficha de "Moni" aparece registrada la fecha de hoy y su próximo riego recalculado
 
+  Escenario: Ver, editar o borrar un riego del histórico si me equivoqué
+    Dado que marqué por error a "Moni" como regada hoy
+    Cuando abro el histórico de riegos en la ficha de "Moni" y borro ese riego o cambio su fecha
+    Entonces se actualiza la fecha del último riego y se recalcula su próximo riego automáticamente
+    Y si no quedan riegos previos, "Moni" vuelve a aparecer disponible para regar hoy
+
   Escenario: Marcar todos los riegos pendientes de hoy con un solo botón
     Dado que tengo varias plantas en "Regar hoy"
     Cuando pulso "Regar todas"

@@ -679,6 +679,91 @@ public final class GardenStore {
         await load()
     }
 
+    /// Añade un evento manual al histórico de riego (por ejemplo, un riego pasado con su fecha real).
+    public func addManualWateringEvent(
+        plantID: UUID,
+        date: Date,
+        kind: WateringEventKind,
+        amountMilliliters: Int?,
+        now: Date = .now
+    ) async throws {
+        guard let plant = plants.first(where: { $0.id == plantID }),
+              let room = room(for: plant.roomID) else {
+            throw PlantValidationError.plantNotFound
+        }
+        let rec = wateringRecommendation(for: plant, in: room, now: now)
+        let interval = plant.customWateringIntervalDays ?? rec.intervalDays
+        let event = WateringHistoryEvent(
+            plantID: plantID,
+            date: date,
+            kind: kind,
+            amountMilliliters: kind == .watered ? (amountMilliliters ?? rec.amountMilliliters) : nil,
+            intervalDaysUsed: kind == .watered ? interval : nil
+        )
+        try await repository.recordWateringEvent(event)
+        try await reconcilePlantScheduleFromHistory(plantID: plantID, now: now)
+    }
+
+    /// Edita un evento del histórico de riego (fecha, tipo o mililitros) y recalcula la planta.
+    public func updateWateringEvent(
+        _ event: WateringHistoryEvent,
+        now: Date = .now
+    ) async throws {
+        try await repository.updateWateringEvent(event)
+        try await reconcilePlantScheduleFromHistory(plantID: event.plantID, now: now)
+    }
+
+    /// Borra un evento erróneo del histórico y recalcula `lastWateredAt` y `nextWateringDate`.
+    public func deleteWateringEvent(
+        id: UUID,
+        plantID: UUID,
+        now: Date = .now
+    ) async throws {
+        await repository.deleteWateringEvent(id: id)
+        try await reconcilePlantScheduleFromHistory(plantID: plantID, now: now)
+    }
+
+    /// Deshace el último riego registrado (incluidos riegos previos a la existencia del histórico).
+    public func undoLastWatering(plantID: UUID, now: Date = .now) async throws {
+        let history = await repository.fetchWateringHistory(forPlant: plantID)
+        if let latestWatered = history.first(where: { $0.kind == .watered }) {
+            await repository.deleteWateringEvent(id: latestWatered.id)
+            try await reconcilePlantScheduleFromHistory(plantID: plantID, now: now)
+            return
+        }
+        guard var plant = plants.first(where: { $0.id == plantID }) else {
+            throw PlantValidationError.plantNotFound
+        }
+        plant.lastWateredAt = nil
+        plant.nextWateringDate = nil
+        try await repository.updatePlant(plant)
+        await load()
+    }
+
+    private func reconcilePlantScheduleFromHistory(plantID: UUID, now: Date) async throws {
+        guard var plant = plants.first(where: { $0.id == plantID }),
+              let room = room(for: plant.roomID) else {
+            await load()
+            return
+        }
+        let history = await repository.fetchWateringHistory(forPlant: plantID)
+            .sorted { $0.date > $1.date }
+        wateringHistoryByPlant[plantID] = history
+
+        if let latestWatered = history.first(where: { $0.kind == .watered }) {
+            plant.lastWateredAt = latestWatered.date
+            let rec = wateringRecommendation(for: plant, in: room, now: now)
+            let interval = plant.customWateringIntervalDays ?? rec.intervalDays
+            plant.nextWateringDate = WateringEngine.nextWateringDate(from: latestWatered.date, intervalDays: interval)
+        } else {
+            plant.lastWateredAt = nil
+            plant.nextWateringDate = nil
+        }
+
+        try await repository.updatePlant(plant)
+        await load()
+    }
+
     public func markAllCareRecommendationsDone(now: Date = .now) async throws {
         let pending = careRecommendations
         guard !pending.isEmpty else { return }

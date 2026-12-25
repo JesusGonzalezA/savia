@@ -14,6 +14,7 @@ struct PlantDetailView: View {
     @State private var isLoadingCare = false
     @State private var showingEditSheet = false
     @State private var showingDoctorSheet = false
+    @State private var showingWateringHistory = false
     @State private var showingMoveDialog = false
     @State private var showingDeleteAlert = false
     @State private var pendingMoveRoom: Room?
@@ -75,6 +76,9 @@ struct PlantDetailView: View {
             if let plant {
                 DoctorFlowSheet(store: store, plant: plant)
             }
+        }
+        .sheet(isPresented: $showingWateringHistory) {
+            WateringHistorySheet(store: store, plantID: plantID, plantName: displayName)
         }
         .confirmationDialog("Mover a otra estancia", isPresented: $showingMoveDialog, titleVisibility: .visible) {
             if let plant {
@@ -307,45 +311,65 @@ struct PlantDetailView: View {
 
         return SaviaCard(isCompact: true) {
             VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
-                HStack(spacing: SaviaSpacing.md) {
-                    Image(systemName: "drop.fill")
-                        .font(SaviaTypography.title)
-                        .foregroundStyle(SaviaColor.water)
-                        .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+                    HStack(spacing: SaviaSpacing.md) {
+                        Image(systemName: "drop.fill")
+                            .font(SaviaTypography.title)
+                            .foregroundStyle(SaviaColor.water)
+                            .accessibilityHidden(true)
 
-                    VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
-                        Text(nextText)
-                            .font(SaviaTypography.bodyStrong)
-                            .foregroundStyle(SaviaColor.text)
-                        Text("\(lastText) · \(amountText)")
-                            .font(SaviaTypography.subhead)
+                        VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                            Text(nextText)
+                                .font(SaviaTypography.bodyStrong)
+                                .foregroundStyle(SaviaColor.text)
+                            Text("\(lastText) · \(amountText)")
+                                .font(SaviaTypography.subhead)
+                                .foregroundStyle(SaviaColor.textMuted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    if plant.hasDrainageSaucer {
+                        Text("Tiene plato: vacía el agua sobrante 15 minutos después de regar.")
+                            .font(SaviaTypography.caption)
                             .foregroundStyle(SaviaColor.textMuted)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
 
-                if plant.hasDrainageSaucer {
-                    Text("Tiene plato: vacía el agua sobrante 15 minutos después de regar.")
-                        .font(SaviaTypography.caption)
-                        .foregroundStyle(SaviaColor.textMuted)
+                    if let room {
+                        let effectiveLight = store.effectiveLight(for: plant, in: room)
+                        let atmosphere = store.currentAtmosphere()
+                        HStack(spacing: SaviaSpacing.xs) {
+                            Image(systemName: "sun.max.fill")
+                                .font(SaviaTypography.caption)
+                                .foregroundStyle(SaviaColor.warn)
+                                .accessibilityHidden(true)
+                            Text("Luminosidad: \(effectiveLight.displayName) (\(room.orientation.displayName) · \(atmosphere.seasonDisplayName))")
+                                .font(SaviaTypography.caption)
+                                .foregroundStyle(SaviaColor.textMuted)
+                        }
+                    }
                 }
+                .accessibilityElement(children: .combine)
 
-                if let room {
-                    let effectiveLight = store.effectiveLight(for: plant, in: room)
-                    let atmosphere = store.currentAtmosphere()
-                    HStack(spacing: SaviaSpacing.xs) {
-                        Image(systemName: "sun.max.fill")
-                            .font(SaviaTypography.caption)
-                            .foregroundStyle(SaviaColor.warn)
-                            .accessibilityHidden(true)
-                        Text("Luminosidad: \(effectiveLight.displayName) (\(room.orientation.displayName) · \(atmosphere.seasonDisplayName))")
-                            .font(SaviaTypography.caption)
-                            .foregroundStyle(SaviaColor.textMuted)
+                Divider()
+
+                HStack(spacing: SaviaSpacing.sm) {
+                    SaviaButton("Histórico", variant: .secondary, size: .compact, icon: "clock.arrow.circlepath") {
+                        showingWateringHistory = true
+                    }
+                    .accessibilityLabel("Ver y editar histórico de riego")
+
+                    if plant.lastWateredAt != nil {
+                        SaviaButton("Deshacer riego", variant: .ghost, size: .compact, icon: "arrow.uturn.backward") {
+                            Task {
+                                try? await store.undoLastWatering(plantID: plant.id)
+                            }
+                        }
+                        .accessibilityLabel("Deshacer último riego")
                     }
                 }
             }
         }
-        .accessibilityElement(children: .combine)
     }
 
     private func adaptiveLearningSection(plant: Plant, room: Room) -> some View {
@@ -405,9 +429,18 @@ struct PlantDetailView: View {
 
                     if !history.isEmpty {
                         Divider()
-                        Text("Histórico reciente")
+                        HStack {
+                            Text("Histórico reciente")
+                                .font(SaviaTypography.caption.weight(.semibold))
+                                .foregroundStyle(SaviaColor.textMuted)
+                            Spacer()
+                            Button("Ver y editar") {
+                                showingWateringHistory = true
+                            }
                             .font(SaviaTypography.caption.weight(.semibold))
-                            .foregroundStyle(SaviaColor.textMuted)
+                            .foregroundStyle(SaviaColor.primary)
+                            .accessibilityLabel("Abrir histórico completo de riego")
+                        }
 
                         VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
                             ForEach(Array(history.prefix(5))) { event in

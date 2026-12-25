@@ -32,7 +32,7 @@ public enum WateringFeedback: String, Sendable, Equatable, Codable, CaseIterable
 }
 
 /// Tipo de evento registrado en el histórico de riego de una planta.
-public enum WateringEventKind: String, Sendable, Equatable, Codable {
+public enum WateringEventKind: String, Sendable, Equatable, Codable, CaseIterable {
     case watered
     case substrateSlightlyMoist
     case substrateWet

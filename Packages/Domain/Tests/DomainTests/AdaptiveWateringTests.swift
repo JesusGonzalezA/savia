@@ -67,5 +67,22 @@ struct AdaptiveWateringTests {
         let fetched = await repo.fetchWateringHistory(forPlant: plantID)
         #expect(fetched.count == 2)
         #expect(fetched.first?.kind == .feedbackNeedsLess)
+
+        let edited = WateringHistoryEvent(
+            id: e1.id,
+            plantID: plantID,
+            date: now.addingTimeInterval(-7200),
+            kind: .watered,
+            amountMilliliters: 300,
+            intervalDaysUsed: 7
+        )
+        try await repo.updateWateringEvent(edited)
+        let afterUpdate = await repo.fetchWateringHistory(forPlant: plantID)
+        #expect(afterUpdate.first(where: { $0.id == e1.id })?.amountMilliliters == 300)
+
+        await repo.deleteWateringEvent(id: e1.id)
+        let afterDelete = await repo.fetchWateringHistory(forPlant: plantID)
+        #expect(afterDelete.count == 1)
+        #expect(afterDelete.first?.id == e2.id)
     }
 }

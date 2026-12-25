@@ -663,6 +663,27 @@ public actor SwiftDataGardenRepository: GardenRepository {
         try modelContext.save()
     }
 
+    public func updateWateringEvent(_ event: WateringHistoryEvent) throws {
+        let descriptor = FetchDescriptor<WateringHistoryRecord>()
+        if let record = try modelContext.fetch(descriptor).first(where: { $0.id == event.id }) {
+            record.date = event.date
+            record.kindRaw = event.kind.rawValue
+            record.amountMilliliters = event.amountMilliliters
+            record.intervalDaysUsed = event.intervalDaysUsed
+        } else {
+            modelContext.insert(WateringHistoryRecord(from: event))
+        }
+        try modelContext.save()
+    }
+
+    public func deleteWateringEvent(id: UUID) {
+        let descriptor = FetchDescriptor<WateringHistoryRecord>()
+        if let record = try? modelContext.fetch(descriptor).first(where: { $0.id == id }) {
+            modelContext.delete(record)
+            try? modelContext.save()
+        }
+    }
+
     private static func normalizeMovedPlantRecord(_ record: PlantRecord, destination: Room) {
         let currentExposure = record.lightExposureRaw.flatMap(PlantLightExposure.init(rawValue:)) ?? .nearWindow
         if (destination.placement == .outdoor) != currentExposure.isOutdoor {
@@ -733,6 +754,12 @@ public actor LazyPersistentGardenRepository: GardenRepository {
     }
     public func recordWateringEvent(_ event: WateringHistoryEvent) async throws {
         try await backend().recordWateringEvent(event)
+    }
+    public func updateWateringEvent(_ event: WateringHistoryEvent) async throws {
+        try await backend().updateWateringEvent(event)
+    }
+    public func deleteWateringEvent(id: UUID) async {
+        await backend().deleteWateringEvent(id: id)
     }
 }
 #endif
