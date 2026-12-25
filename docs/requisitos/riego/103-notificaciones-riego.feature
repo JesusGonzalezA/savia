@@ -25,6 +25,12 @@ Característica: Notificaciones locales diarias de riego
     Cuando llegan las "09:00"
     Entonces no recibo ninguna notificación de riego
 
+  Escenario: Recibir notificación el día que toque regar aunque no haya abierto la app hoy
+    Dado que tengo el aviso diario activado a las "09:00"
+    Y que hoy no toca regar ninguna planta pero mañana toca regar 2 plantas
+    Cuando cierro la app y llega mañana a las "09:00"
+    Entonces el sistema dispara la notificación programada indicando que tengo 2 plantas por regar hoy
+
   Escenario: Desactivar los avisos diarios desde Ajustes
     Dado que tengo el aviso diario de riego activado
     Cuando lo desactivo en "Ajustes"

@@ -36,6 +36,7 @@ struct PlantDetailView: View {
                     headerSection(plant: plant, room: room)
                     wateringStatusSection(plant: plant, room: room)
                     if let room {
+                        adaptiveLearningSection(plant: plant, room: room)
                         careScheduleSection(plant: plant, room: room)
                     }
                     if let tip = store.relocationAdvice(for: plant.id) {
@@ -328,9 +329,117 @@ struct PlantDetailView: View {
                         .font(SaviaTypography.caption)
                         .foregroundStyle(SaviaColor.textMuted)
                 }
+
+                if let room {
+                    let effectiveLight = store.effectiveLight(for: plant, in: room)
+                    let atmosphere = store.currentAtmosphere()
+                    HStack(spacing: SaviaSpacing.xs) {
+                        Image(systemName: "sun.max.fill")
+                            .font(SaviaTypography.caption)
+                            .foregroundStyle(SaviaColor.warn)
+                            .accessibilityHidden(true)
+                        Text("Luminosidad: \(effectiveLight.displayName) (\(room.orientation.displayName) · \(atmosphere.seasonDisplayName))")
+                            .font(SaviaTypography.caption)
+                            .foregroundStyle(SaviaColor.textMuted)
+                    }
+                }
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func adaptiveLearningSection(plant: Plant, room: Room) -> some View {
+        let adjustment = store.adaptiveAdjustment(for: plant.id)
+        let history = store.wateringHistory(for: plant.id)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "es_ES")
+        formatter.dateStyle = .short
+        formatter.timeStyle = .none
+
+        return VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
+            HStack {
+                Text("Aprendizaje de riego")
+                    .font(SaviaTypography.headline)
+                    .foregroundStyle(SaviaColor.text)
+                Spacer()
+                if adjustment.sampleCount > 0 {
+                    let pct = Int((adjustment.confidence * 100).rounded())
+                    SaviaBadge("Confianza \(pct)%", tone: .primary, icon: "sparkles")
+                }
+            }
+
+            SaviaCard(isCompact: true) {
+                VStack(alignment: .leading, spacing: SaviaSpacing.md) {
+                    Text(adjustment.summaryText)
+                        .font(SaviaTypography.subhead)
+                        .foregroundStyle(SaviaColor.textMuted)
+
+                    Text("¿Cómo ves el ritmo de riego?")
+                        .font(SaviaTypography.bodyStrong)
+                        .foregroundStyle(SaviaColor.text)
+
+                    HStack(spacing: SaviaSpacing.xs) {
+                        ForEach(WateringFeedback.allCases, id: \.self) { option in
+                            Button {
+                                Task {
+                                    try? await store.recordWateringFeedback(plantID: plant.id, feedback: option)
+                                }
+                            } label: {
+                                Text(option.displayName)
+                                    .font(SaviaTypography.caption.weight(.semibold))
+                                    .foregroundStyle(SaviaColor.text)
+                                    .frame(maxWidth: .infinity, minHeight: SaviaTouchTarget.minSize)
+                                    .background(
+                                        SaviaColor.surfaceSubtle,
+                                        in: RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                                    )
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: SaviaRadius.sm, style: .continuous)
+                                            .strokeBorder(SaviaColor.border, lineWidth: SaviaBorder.standard)
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Feedback de riego: \(option.displayName)")
+                        }
+                    }
+
+                    if !history.isEmpty {
+                        Divider()
+                        Text("Histórico reciente")
+                            .font(SaviaTypography.caption.weight(.semibold))
+                            .foregroundStyle(SaviaColor.textMuted)
+
+                        VStack(alignment: .leading, spacing: SaviaSpacing.xs) {
+                            ForEach(Array(history.prefix(5))) { event in
+                                HStack(spacing: SaviaSpacing.sm) {
+                                    Image(systemName: event.kind.sfSymbol)
+                                        .font(SaviaTypography.caption)
+                                        .foregroundStyle(SaviaColor.primary)
+                                        .frame(width: 18)
+                                        .accessibilityHidden(true)
+
+                                    Text(event.kind.displayTitle)
+                                        .font(SaviaTypography.caption)
+                                        .foregroundStyle(SaviaColor.text)
+
+                                    if let ml = event.amountMilliliters {
+                                        Text("· \(ml) ml")
+                                            .font(SaviaTypography.caption)
+                                            .foregroundStyle(SaviaColor.textMuted)
+                                    }
+
+                                    Spacer()
+
+                                    Text(formatter.string(from: event.date))
+                                        .font(SaviaTypography.caption)
+                                        .foregroundStyle(SaviaColor.textMuted)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private func careScheduleSection(plant: Plant, room: Room) -> some View {

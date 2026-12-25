@@ -325,18 +325,49 @@ final class DiscoveredSpeciesRecord {
     }
 }
 
+@Model
+final class WateringHistoryRecord {
+    @Attribute(.unique) var id: UUID
+    var plantID: UUID
+    var date: Date
+    var kindRaw: String
+    var amountMilliliters: Int?
+    var intervalDaysUsed: Int?
+
+    init(from event: WateringHistoryEvent) {
+        self.id = event.id
+        self.plantID = event.plantID
+        self.date = event.date
+        self.kindRaw = event.kind.rawValue
+        self.amountMilliliters = event.amountMilliliters
+        self.intervalDaysUsed = event.intervalDaysUsed
+    }
+
+    func toDomain() -> WateringHistoryEvent? {
+        guard let kind = WateringEventKind(rawValue: kindRaw) else { return nil }
+        return WateringHistoryEvent(
+            id: id,
+            plantID: plantID,
+            date: date,
+            kind: kind,
+            amountMilliliters: amountMilliliters,
+            intervalDaysUsed: intervalDaysUsed
+        )
+    }
+}
+
 /// Repositorio local persistente basado en SwiftData (#21).
 @ModelActor
 public actor SwiftDataGardenRepository: GardenRepository {
     public static func makePersistent() throws -> SwiftDataGardenRepository {
-        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self, CareGuideRecord.self, WishlistRecord.self, DiscoveredSpeciesRecord.self])
+        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self, CareGuideRecord.self, WishlistRecord.self, DiscoveredSpeciesRecord.self, WateringHistoryRecord.self])
         let configuration = ModelConfiguration("Savia", schema: schema, isStoredInMemoryOnly: false)
         let container = try ModelContainer(for: schema, configurations: [configuration])
         return SwiftDataGardenRepository(modelContainer: container)
     }
 
     public static func makeInMemoryForTesting() throws -> SwiftDataGardenRepository {
-        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self, CareGuideRecord.self, WishlistRecord.self, DiscoveredSpeciesRecord.self])
+        let schema = Schema([HouseRecord.self, RoomRecord.self, PlantRecord.self, DiagnosisModel.self, CareGuideRecord.self, WishlistRecord.self, DiscoveredSpeciesRecord.self, WateringHistoryRecord.self])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: schema, configurations: [configuration])
         return SwiftDataGardenRepository(modelContainer: container)
@@ -615,6 +646,23 @@ public actor SwiftDataGardenRepository: GardenRepository {
         }
     }
 
+    public func fetchWateringHistory(forPlant plantID: UUID?) -> [WateringHistoryEvent] {
+        let descriptor = FetchDescriptor<WateringHistoryRecord>(
+            sortBy: [SortDescriptor(\.date, order: .reverse)]
+        )
+        guard let records = try? modelContext.fetch(descriptor) else { return [] }
+        let events = records.compactMap { $0.toDomain() }
+        if let plantID {
+            return events.filter { $0.plantID == plantID }
+        }
+        return events
+    }
+
+    public func recordWateringEvent(_ event: WateringHistoryEvent) throws {
+        modelContext.insert(WateringHistoryRecord(from: event))
+        try modelContext.save()
+    }
+
     private static func normalizeMovedPlantRecord(_ record: PlantRecord, destination: Room) {
         let currentExposure = record.lightExposureRaw.flatMap(PlantLightExposure.init(rawValue:)) ?? .nearWindow
         if (destination.placement == .outdoor) != currentExposure.isOutdoor {
@@ -679,5 +727,12 @@ public actor LazyPersistentGardenRepository: GardenRepository {
     public func fetchDiscoveredSpeciesKeys() async -> Set<String> { await backend().fetchDiscoveredSpeciesKeys() }
     public func markSpeciesDiscovered(_ scientificName: String) async throws { try await backend().markSpeciesDiscovered(scientificName) }
     public func clearDiscoveredSpecies() async { await backend().clearDiscoveredSpecies() }
+
+    public func fetchWateringHistory(forPlant plantID: UUID?) async -> [WateringHistoryEvent] {
+        await backend().fetchWateringHistory(forPlant: plantID)
+    }
+    public func recordWateringEvent(_ event: WateringHistoryEvent) async throws {
+        try await backend().recordWateringEvent(event)
+    }
 }
 #endif

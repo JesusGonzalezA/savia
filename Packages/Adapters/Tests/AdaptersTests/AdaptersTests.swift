@@ -186,9 +186,9 @@ struct AdaptersTests {
             DiagnosisRequest(speciesScientificName: "Monstera deliciosa", symptoms: [.yellowLeaves], photos: [samplePhoto]),
             apiKey: "k"
         )
-        #expect(valURL.absoluteString.contains("gemini-flash-latest"))
-        #expect(guideReq.url?.absoluteString.contains("gemini-flash-latest") == true)
-        #expect(docReq.url?.absoluteString.contains("gemini-flash-latest") == true)
+        #expect(valURL.absoluteString.contains(GeminiConfig.defaultModel))
+        #expect(guideReq.url?.absoluteString.contains(GeminiConfig.defaultModel) == true)
+        #expect(docReq.url?.absoluteString.contains(GeminiConfig.defaultModel) == true)
     }
 
     @Test("PlantNet mapea 401/404/413/429 a errores específicos (@REQ-043)")
@@ -353,6 +353,48 @@ struct AdaptersTests {
         #expect(sentBody.contains("Hojas amarillas"))
         #expect(!sentBody.contains("Madrid"))
         #expect(!sentBody.contains("Mi piso"))
+    }
+
+    @Test("Gemini cambia automáticamente al modelo alternativo ante saturación HTTP 503 (@REQ-045)")
+    func geminiFallsBackOnHighDemand503() async throws {
+        let secrets = InMemorySecretStore()
+        try await secrets.save("AIzaSy-test-key", for: .gemini)
+
+        let overloadedBody = Data("""
+        {"error":{"code":503,"message":"This model is currently experiencing high demand."}}
+        """.utf8)
+        let okBody = Data("""
+        {"candidates":[{"content":{"parts":[{"text":"{\\"lightSummary\\":\\"Luz indirecta\\",\\"wateringSummary\\":\\"Cada 7 días\\",\\"humiditySummary\\":\\"Media\\",\\"temperatureSummary\\":\\"18-24 °C\\",\\"toxicToPets\\":false}"}]}}]}
+        """.utf8)
+
+        let spy = StubHTTPClient(responses: [
+            .success((overloadedBody, 503)),
+            .success((okBody, 200)),
+        ])
+        let provider = GeminiCareGuideProvider(secretStore: secrets, client: spy)
+        let guide = try await provider.careGuide(forScientificName: "Pilea involucrata")
+
+        #expect(guide.lightSummary == "Luz indirecta")
+        #expect(await spy.requestCount == 2)
+        let fallbackURL = (await spy.lastRequest)?.url?.absoluteString ?? ""
+        #expect(fallbackURL.contains("gemini-2.5-flash-lite"))
+    }
+
+    @Test("Notificaciones programan los próximos días con riego aunque hoy haya 0 pendientes (@REQ-103)")
+    func notificationsScheduleUpcomingDays() async {
+        let scheduler = InMemoryNotificationScheduler()
+        let status = await scheduler.updateSettings(DailyReminderSettings(isEnabled: true, hour: 9, minute: 0), pendingTodayCount: 0)
+        #expect(status == .authorized)
+
+        let tomorrow = Date().addingTimeInterval(86_400)
+        let inThreeDays = Date().addingTimeInterval(86_400 * 3)
+        await scheduler.syncUpcomingSchedule([
+            ScheduledNotificationDay(date: tomorrow, count: 2),
+            ScheduledNotificationDay(date: inThreeDays, count: 1),
+        ])
+
+        #expect(await scheduler.scheduledCount == 2)
+        #expect(await scheduler.scheduledBody == "Tienes 2 plantas por regar hoy")
     }
 }
 

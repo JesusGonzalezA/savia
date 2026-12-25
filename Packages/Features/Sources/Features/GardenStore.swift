@@ -13,6 +13,7 @@ public final class GardenStore {
     public private(set) var discoveredSpeciesKeys: Set<String> = []
     public private(set) var diagnoses: [DiagnosisRecord] = []
     public private(set) var dueFollowUps: [DiagnosisRecord] = []
+    public private(set) var wateringHistoryByPlant: [UUID: [WateringHistoryEvent]] = [:]
     public private(set) var plantNetSuffix: String?
     public private(set) var geminiSuffix: String?
 
@@ -80,11 +81,14 @@ public final class GardenStore {
         async let fetchedRooms = repository.fetchRooms()
         async let fetchedPlants = repository.fetchPlants(inRoom: nil)
         async let fetchedDiagnoses = repository.fetchDiagnoses(forPlant: nil)
+        async let fetchedHistory = repository.fetchWateringHistory(forPlant: nil)
 
         house = await fetchedHouse
         rooms = await fetchedRooms
         plants = await fetchedPlants
         diagnoses = await fetchedDiagnoses
+        let allHistory = await fetchedHistory
+        wateringHistoryByPlant = Dictionary(grouping: allHistory, by: \.plantID)
         dueFollowUps = DiagnosisAdvisor.dueFollowUps(diagnoses: diagnoses, now: .now)
         hasLoadedInitialData = true
 
@@ -160,8 +164,20 @@ public final class GardenStore {
                 )
         }
         weather = resolvedWeather
-        let pendingCount = recomputePlan(for: house, weather: resolvedWeather, now: now)
-        await notificationScheduler.syncPendingCount(pendingCount)
+        _ = recomputePlan(for: house, weather: resolvedWeather, now: now)
+        await syncUpcomingNotifications(now: now)
+    }
+
+    private func syncUpcomingNotifications(now: Date = .now) async {
+        guard house != nil else {
+            await notificationScheduler.syncUpcomingSchedule([])
+            return
+        }
+        let schedule = wateringSchedule(days: 14, now: now)
+        let days = schedule
+            .map { ScheduledNotificationDay(date: $0.key, count: $0.value.count) }
+            .sorted { $0.date < $1.date }
+        await notificationScheduler.syncUpcomingSchedule(days)
     }
 
     private func clearPlanState() {
@@ -188,6 +204,7 @@ public final class GardenStore {
             weather: resolvedWeather,
             now: now,
             latitude: latitude,
+            wateringHistoryByPlant: wateringHistoryByPlant,
             calendar: calendar
         )
         todayPlan = plan
@@ -302,8 +319,17 @@ public final class GardenStore {
             plant: plant,
             effectiveLight: effectiveLight,
             season: season,
-            weather: currentWeather
+            weather: currentWeather,
+            adaptiveAdjustment: adaptiveAdjustment(for: plant.id)
         )
+    }
+
+    public func wateringHistory(for plantID: UUID) -> [WateringHistoryEvent] {
+        (wateringHistoryByPlant[plantID] ?? []).sorted { $0.date > $1.date }
+    }
+
+    public func adaptiveAdjustment(for plantID: UUID) -> AdaptiveWateringAdjustment {
+        AdaptiveWateringLearner.estimate(from: wateringHistoryByPlant[plantID] ?? [])
     }
 
     public func careStatus(
@@ -541,35 +567,20 @@ public final class GardenStore {
               let room = room(for: plant.roomID) else {
             throw PlantValidationError.plantNotFound
         }
-        let currentWeather = weather ?? DailyWeatherSummary(
-            temperatureCelsius: 14,
-            expectedRainMillimetersTomorrow: 0,
-            evapotranspirationMillimeters: 2.5
-        )
-        let profile = WateringProfile.forSpecies(plant.species.scientificName)
-        let latitude = house?.location.latitude ?? 40.42
-        let month = Calendar(identifier: .gregorian).component(.month, from: now)
-        let season = LightCalculator.season(forMonth: month, latitude: latitude)
-        let effectiveLight = LightCalculator.effectiveLightLevel(
-            latitude: latitude,
-            month: month,
-            room: room,
-            plantExposure: plant.lightExposure,
-            calibration: plant.lightCalibration,
-            awningDeployed: LightCalculator.isShadedByDeployedAwning(room: room, allRooms: rooms)
-        )
-        let rec = WateringEngine.calculate(
-            profile: profile,
-            room: room,
-            plant: plant,
-            effectiveLight: effectiveLight,
-            season: season,
-            weather: currentWeather
-        )
+        let rec = wateringRecommendation(for: plant, in: room, now: now)
         let interval = plant.customWateringIntervalDays ?? rec.intervalDays
         plant.lastWateredAt = now
         plant.nextWateringDate = WateringEngine.nextWateringDate(from: now, intervalDays: interval)
         try await repository.updatePlant(plant)
+        try? await repository.recordWateringEvent(
+            WateringHistoryEvent(
+                plantID: plant.id,
+                date: now,
+                kind: .watered,
+                amountMilliliters: rec.amountMilliliters,
+                intervalDaysUsed: interval
+            )
+        )
         await load()
     }
 
@@ -584,6 +595,15 @@ public final class GardenStore {
             plant.lastWateredAt = now
             plant.nextWateringDate = WateringEngine.nextWateringDate(from: now, intervalDays: interval)
             try await repository.updatePlant(plant)
+            try? await repository.recordWateringEvent(
+                WateringHistoryEvent(
+                    plantID: plant.id,
+                    date: now,
+                    kind: .watered,
+                    amountMilliliters: rec.amountMilliliters,
+                    intervalDaysUsed: interval
+                )
+            )
         }
         await load()
     }
@@ -602,6 +622,76 @@ public final class GardenStore {
         }
         plant.nextWateringDate = WateringEngine.postponedDate(for: moisture, from: now)
         try await repository.updatePlant(plant)
+        let kind: WateringEventKind = moisture == .wet ? .substrateWet : .substrateSlightlyMoist
+        try? await repository.recordWateringEvent(
+            WateringHistoryEvent(plantID: plant.id, date: now, kind: kind)
+        )
+        await load()
+    }
+
+    /// Revisa el sustrato de todas las plantas pendientes hoy de una sola vez ("Revisar todas").
+    public func deferAllDueTodayForMoisture(
+        _ moisture: SubstrateMoistureCheck,
+        now: Date = .now
+    ) async throws {
+        if moisture == .dry {
+            try await markAllDueTodayWatered(now: now)
+            return
+        }
+        let ids = todayPlan.dueToday.map(\.plantID)
+        guard !ids.isEmpty else { return }
+        let kind: WateringEventKind = moisture == .wet ? .substrateWet : .substrateSlightlyMoist
+        let postponedDate = WateringEngine.postponedDate(for: moisture, from: now)
+        for plantID in ids {
+            guard var plant = plants.first(where: { $0.id == plantID }) else { continue }
+            plant.nextWateringDate = postponedDate
+            try await repository.updatePlant(plant)
+            try? await repository.recordWateringEvent(
+                WateringHistoryEvent(plantID: plant.id, date: now, kind: kind)
+            )
+        }
+        await load()
+    }
+
+    /// Registra feedback explícito del usuario ("Más riego" / "Perfecto" / "Menos riego")
+    /// y recalcula el próximo riego con el nuevo ajuste bayesiano.
+    public func recordWateringFeedback(
+        plantID: UUID,
+        feedback: WateringFeedback,
+        now: Date = .now
+    ) async throws {
+        guard var plant = plants.first(where: { $0.id == plantID }),
+              let room = room(for: plant.roomID) else {
+            throw PlantValidationError.plantNotFound
+        }
+        let event = WateringHistoryEvent(plantID: plant.id, date: now, kind: feedback.eventKind)
+        try await repository.recordWateringEvent(event)
+        var updatedHistory = wateringHistoryByPlant[plant.id] ?? []
+        updatedHistory.insert(event, at: 0)
+        wateringHistoryByPlant[plant.id] = updatedHistory
+
+        if let lastWatered = plant.lastWateredAt {
+            let rec = wateringRecommendation(for: plant, in: room, now: now)
+            let interval = plant.customWateringIntervalDays ?? rec.intervalDays
+            plant.nextWateringDate = WateringEngine.nextWateringDate(from: lastWatered, intervalDays: interval)
+            try await repository.updatePlant(plant)
+        }
+        await load()
+    }
+
+    public func markAllCareRecommendationsDone(now: Date = .now) async throws {
+        let pending = careRecommendations
+        guard !pending.isEmpty else { return }
+        for rec in pending {
+            guard var plant = plants.first(where: { $0.id == rec.plantID }) else { continue }
+            switch rec.kind {
+            case .fertilize:
+                plant.lastFertilizedAt = now
+            case .pestPrevention:
+                plant.lastPreventiveTreatmentAt = now
+            }
+            try await repository.updatePlant(plant)
+        }
         await load()
     }
 
@@ -640,6 +730,9 @@ public final class GardenStore {
         )
         reminderSettings = await notificationScheduler.loadSettings()
         notificationPermissionDenied = (status == .denied)
+        if status == .authorized && reminderSettings.isEnabled {
+            await syncUpcomingNotifications()
+        }
     }
 
     public func plantCount(in roomID: UUID) -> Int {
@@ -783,7 +876,8 @@ public final class GardenStore {
             weather: currentWeather,
             from: now,
             days: days,
-            latitude: latitude
+            latitude: latitude,
+            wateringHistoryByPlant: wateringHistoryByPlant
         )
     }
 

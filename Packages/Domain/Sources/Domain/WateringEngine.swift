@@ -235,7 +235,8 @@ public enum WateringEngine {
         plant: Plant? = nil,
         effectiveLight: LightLevel? = nil,
         season: Season,
-        weather: DailyWeatherSummary
+        weather: DailyWeatherSummary,
+        adaptiveAdjustment: AdaptiveWateringAdjustment? = nil
     ) -> WateringRecommendation {
         var interval = Double(profile.baseIntervalDays)
         var amount = Double(profile.baseAmountMilliliters)
@@ -319,6 +320,12 @@ public enum WateringEngine {
             amount *= (1.0 - 0.15 * etFactor)
         }
 
+        // 4b. Ajuste bayesiano aprendido del histórico y feedback del usuario (@REQ-100).
+        if let adaptiveAdjustment {
+            interval *= adaptiveAdjustment.intervalMultiplier
+            amount *= adaptiveAdjustment.amountMultiplier
+        }
+
         let finalInterval = max(1, Int(interval.rounded()))
         let finalAmount = max(20, Int((amount / 10.0).rounded()) * 10)
 
@@ -364,6 +371,7 @@ public enum WateringEngine {
         weather: DailyWeatherSummary,
         now: Date,
         latitude: Double = 40.42,
+        wateringHistoryByPlant: [UUID: [WateringHistoryEvent]] = [:],
         calendar: Calendar = Calendar(identifier: .gregorian)
     ) -> TodayWateringPlan {
         let roomsByID = Dictionary(uniqueKeysWithValues: rooms.map { ($0.id, $0) })
@@ -388,13 +396,15 @@ public enum WateringEngine {
                 calibration: plant.lightCalibration,
                 awningDeployed: awningDeployed
             )
+            let adaptive = wateringHistoryByPlant[plant.id].map { AdaptiveWateringLearner.estimate(from: $0) }
             let baseRecommendation = calculate(
                 profile: profile,
                 room: room,
                 plant: plant,
                 effectiveLight: effectiveLight,
                 season: season,
-                weather: weather
+                weather: weather,
+                adaptiveAdjustment: adaptive
             )
             let effectiveInterval = plant.customWateringIntervalDays ?? baseRecommendation.intervalDays
             let name = displayNames[plant.id] ?? plant.baseDisplayName
@@ -445,6 +455,7 @@ public enum WateringEngine {
         from now: Date,
         days: Int = 60,
         latitude: Double = 40.42,
+        wateringHistoryByPlant: [UUID: [WateringHistoryEvent]] = [:],
         calendar: Calendar = Calendar(identifier: .gregorian)
     ) -> [Date: [ScheduledWateringEvent]] {
         let roomsByID = Dictionary(uniqueKeysWithValues: rooms.map { ($0.id, $0) })
@@ -470,13 +481,15 @@ public enum WateringEngine {
                 calibration: plant.lightCalibration,
                 awningDeployed: awningDeployed
             )
+            let adaptive = wateringHistoryByPlant[plant.id].map { AdaptiveWateringLearner.estimate(from: $0) }
             let baseRecommendation = calculate(
                 profile: profile,
                 room: room,
                 plant: plant,
                 effectiveLight: effectiveLight,
                 season: season,
-                weather: weather
+                weather: weather,
+                adaptiveAdjustment: adaptive
             )
             let interval = max(1, plant.customWateringIntervalDays ?? baseRecommendation.intervalDays)
             let name = displayNames[plant.id] ?? plant.baseDisplayName

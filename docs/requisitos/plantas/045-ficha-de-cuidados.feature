@@ -37,6 +37,13 @@ Característica: Ficha de cuidados de la especie con base de datos local
     Cuando abro su ficha
     Entonces veo los mismos cuidados recomendados
 
+  Escenario: Si el modelo principal de Gemini está saturado, usa un modelo alternativo automáticamente
+    Dado que tengo configurada una clave válida de Gemini
+    Y que el modelo principal devuelve saturación temporal (HTTP 503)
+    Cuando consulto una ficha o un diagnóstico con Gemini
+    Entonces Savia reintenta automáticamente con un modelo alternativo de Gemini
+    Y obtengo la respuesta sin error
+
   Escenario: Si Gemini falla al consultar una especie rara, explica qué ha fallado
     Dado que Gemini no está disponible o la clave no es válida
     Cuando abro por primera vez la ficha de una especie que no está en el catálogo local

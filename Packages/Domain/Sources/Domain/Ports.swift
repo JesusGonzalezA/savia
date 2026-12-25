@@ -65,10 +65,27 @@ public enum NotificationAuthorizationStatus: Sendable, Equatable {
     case notDetermined
 }
 
+public struct ScheduledNotificationDay: Sendable, Equatable {
+    public let date: Date
+    public let count: Int
+
+    public init(date: Date, count: Int) {
+        self.date = date
+        self.count = count
+    }
+}
+
 public protocol NotificationScheduler: Sendable {
     func loadSettings() async -> DailyReminderSettings
     func updateSettings(_ settings: DailyReminderSettings, pendingTodayCount: Int) async -> NotificationAuthorizationStatus
     func syncPendingCount(_ count: Int) async
+    func syncUpcomingSchedule(_ days: [ScheduledNotificationDay]) async
+}
+
+public extension NotificationScheduler {
+    func syncUpcomingSchedule(_ days: [ScheduledNotificationDay]) async {
+        await syncPendingCount(days.first?.count ?? 0)
+    }
 }
 
 public struct LocationSearchResult: Identifiable, Sendable, Equatable {
@@ -139,6 +156,9 @@ public protocol GardenRepository: Sendable {
     func fetchDiscoveredSpeciesKeys() async -> Set<String>
     func markSpeciesDiscovered(_ scientificName: String) async throws
     func clearDiscoveredSpecies() async
+
+    func fetchWateringHistory(forPlant plantID: UUID?) async -> [WateringHistoryEvent]
+    func recordWateringEvent(_ event: WateringHistoryEvent) async throws
 }
 
 public actor InMemoryGardenRepository: GardenRepository {
@@ -149,6 +169,7 @@ public actor InMemoryGardenRepository: GardenRepository {
     private var careGuides: [String: CareGuide] = [:]
     private var wishlist: [WishlistItem] = []
     private var discoveredSpeciesKeys: Set<String> = []
+    private var wateringHistory: [WateringHistoryEvent] = []
 
     public init() {}
 
@@ -178,6 +199,7 @@ public actor InMemoryGardenRepository: GardenRepository {
         self.careGuides = [:]
         self.wishlist = []
         self.discoveredSpeciesKeys = []
+        self.wateringHistory = []
     }
 
     public func fetchRooms() -> [Room] {
@@ -335,6 +357,17 @@ public actor InMemoryGardenRepository: GardenRepository {
 
     public func clearDiscoveredSpecies() {
         discoveredSpeciesKeys.removeAll()
+    }
+
+    public func fetchWateringHistory(forPlant plantID: UUID? = nil) -> [WateringHistoryEvent] {
+        let filtered = plantID == nil
+            ? wateringHistory
+            : wateringHistory.filter { $0.plantID == plantID }
+        return filtered.sorted { $0.date > $1.date }
+    }
+
+    public func recordWateringEvent(_ event: WateringHistoryEvent) throws {
+        wateringHistory.append(event)
     }
 
     private static func normalizeMovedPlant(_ plant: inout Plant, destination: Room) {

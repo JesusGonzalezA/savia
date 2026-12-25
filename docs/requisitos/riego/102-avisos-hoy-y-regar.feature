@@ -30,6 +30,12 @@ Característica: Pantalla Hoy con avisos de riego, calendario y marcar como hech
     Cuando pulso "Regar todas"
     Entonces todas las plantas pendientes quedan registradas como regadas hoy y recalculan su próximo riego
 
+  Escenario: Revisar el sustrato de todas las plantas pendientes de hoy de una vez
+    Dado que tengo varias plantas en "Regar hoy"
+    Cuando pulso "Revisar todas" y elijo "Algo húmedas" o "Húmedas o mojadas"
+    Entonces todas las plantas pendientes se posponen 2 o 3 días respectivamente sin marcarse como regadas
+    Y se guarda el evento en el histórico de cada planta para aprender su ritmo real
+
   Escenario: Comprobar si el sustrato está húmedo antes de regar
     Dado que estoy viendo una planta en "Regar hoy"
     Cuando pulso "¿Húmeda?" y elijo "Algo húmeda" o "Húmeda o mojada"

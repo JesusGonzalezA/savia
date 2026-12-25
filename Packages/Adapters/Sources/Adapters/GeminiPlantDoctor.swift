@@ -24,20 +24,8 @@ public struct GeminiPlantDoctor: PlantDoctor {
             throw AIProviderError.missingAPIKey(.gemini)
         }
 
-        let httpRequest = try Self.makeRequest(request, apiKey: apiKey)
-        let data: Data
-        let status: Int
-        do {
-            (data, status) = try await client.send(httpRequest)
-        } catch {
-            if isNetworkOfflineError(error) {
-                throw AIProviderError.offline(.gemini)
-            }
-            throw error
-        }
-
-        guard (200..<300).contains(status) else {
-            throw mapGeminiHTTPError(status: status, data: data)
+        let data = try await GeminiRequestExecutor.sendWithFallback(client: client) { model in
+            try Self.makeRequest(request, apiKey: apiKey, model: model)
         }
 
         let envelope: GeminiDoctorResponse
@@ -70,9 +58,13 @@ public struct GeminiPlantDoctor: PlantDoctor {
         )
     }
 
-    public static func makeRequest(_ request: DiagnosisRequest, apiKey: String) throws -> URLRequest {
+    public static func makeRequest(
+        _ request: DiagnosisRequest,
+        apiKey: String,
+        model: String = GeminiConfig.defaultModel
+    ) throws -> URLRequest {
         var components = URLComponents(
-            string: "https://generativelanguage.googleapis.com/v1beta/models/\(GeminiConfig.defaultModel):generateContent"
+            string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent"
         )!
         components.queryItems = [URLQueryItem(name: "key", value: apiKey)]
 

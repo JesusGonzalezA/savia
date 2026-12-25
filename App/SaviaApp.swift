@@ -3,6 +3,22 @@ import DesignSystem
 import Domain
 import Features
 import SwiftUI
+#if canImport(UserNotifications)
+import UserNotifications
+#endif
+
+#if canImport(UserNotifications)
+private final class NotificationForegroundDelegate: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    static let shared = NotificationForegroundDelegate()
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .sound, .list]
+    }
+}
+#endif
 
 @main
 struct SaviaApp: App {
@@ -11,6 +27,11 @@ struct SaviaApp: App {
     init() {
         let args = ProcessInfo.processInfo.arguments
         let isUITest = args.contains("UITEST_MODE")
+        #if canImport(UserNotifications)
+        if !isUITest {
+            UNUserNotificationCenter.current().delegate = NotificationForegroundDelegate.shared
+        }
+        #endif
         let isRainTest = args.contains("UITEST_RAIN_MODE")
         let isFrostTest = args.contains("UITEST_FROST_MODE")
         let forceDueFollowUp = args.contains("UITEST_DUE_FOLLOWUP")

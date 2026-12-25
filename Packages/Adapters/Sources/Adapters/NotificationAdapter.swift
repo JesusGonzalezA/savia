@@ -10,6 +10,7 @@ public actor InMemoryNotificationScheduler: NotificationScheduler {
     private let simulatedDenied: Bool
     public private(set) var scheduledCount: Int = 0
     public private(set) var scheduledBody: String?
+    public private(set) var scheduledDays: [ScheduledNotificationDay] = []
 
     public init(
         initialSettings: DailyReminderSettings = DailyReminderSettings(),
@@ -35,6 +36,7 @@ public actor InMemoryNotificationScheduler: NotificationScheduler {
             )
             scheduledCount = 0
             scheduledBody = nil
+            scheduledDays = []
             return .denied
         }
         self.settings = settings
@@ -46,12 +48,33 @@ public actor InMemoryNotificationScheduler: NotificationScheduler {
         guard settings.isEnabled, count > 0 else {
             scheduledCount = 0
             scheduledBody = nil
+            scheduledDays = []
             return
         }
         scheduledCount = 1
         scheduledBody = count == 1
             ? "Tienes 1 planta por regar hoy"
             : "Tienes \(count) plantas por regar hoy"
+        scheduledDays = [ScheduledNotificationDay(date: .now, count: count)]
+    }
+
+    public func syncUpcomingSchedule(_ days: [ScheduledNotificationDay]) async {
+        guard settings.isEnabled else {
+            scheduledCount = 0
+            scheduledBody = nil
+            scheduledDays = []
+            return
+        }
+        let validDays = days.filter { $0.count > 0 }
+        scheduledDays = validDays
+        scheduledCount = validDays.count
+        if let first = validDays.first {
+            scheduledBody = first.count == 1
+                ? "Tienes 1 planta por regar hoy"
+                : "Tienes \(first.count) plantas por regar hoy"
+        } else {
+            scheduledBody = nil
+        }
     }
 }
 
@@ -59,7 +82,8 @@ public actor InMemoryNotificationScheduler: NotificationScheduler {
 /// Programador real de notificaciones locales diarias con `UNUserNotificationCenter` (@REQ-103).
 public actor LocalNotificationScheduler: NotificationScheduler {
     private static let settingsKey = "dev.savia.dailyReminderSettings"
-    private static let reminderIdentifier = "dev.savia.daily-watering-reminder"
+    private static let reminderPrefix = "dev.savia.daily-watering-reminder"
+    private static let maxScheduledDays = 14
 
     public init() {}
 
@@ -78,7 +102,7 @@ public actor LocalNotificationScheduler: NotificationScheduler {
         let center = UNUserNotificationCenter.current()
         if !settings.isEnabled {
             save(settings)
-            center.removePendingNotificationRequests(withIdentifiers: [Self.reminderIdentifier])
+            await removeAllScheduledReminders(in: center)
             return .notDetermined
         }
 
@@ -100,7 +124,7 @@ public actor LocalNotificationScheduler: NotificationScheduler {
             var disabled = settings
             disabled.isEnabled = false
             save(disabled)
-            center.removePendingNotificationRequests(withIdentifiers: [Self.reminderIdentifier])
+            await removeAllScheduledReminders(in: center)
             return .denied
         }
 
@@ -110,30 +134,71 @@ public actor LocalNotificationScheduler: NotificationScheduler {
     }
 
     public func syncPendingCount(_ count: Int) async {
+        let today = Calendar.current.startOfDay(for: .now)
+        let schedule = count > 0 ? [ScheduledNotificationDay(date: today, count: count)] : []
+        await syncUpcomingSchedule(schedule)
+    }
+
+    public func syncUpcomingSchedule(_ days: [ScheduledNotificationDay]) async {
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [Self.reminderIdentifier])
+        await removeAllScheduledReminders(in: center)
 
         let settings = loadSettings()
-        guard settings.isEnabled, count > 0 else { return }
+        guard settings.isEnabled else { return }
 
-        let content = UNMutableNotificationContent()
-        content.title = "Riego de hoy · Savia"
-        content.body = count == 1
-            ? "Tienes 1 planta por regar hoy"
-            : "Tienes \(count) plantas por regar hoy"
-        content.sound = .default
+        let authStatus = await center.notificationSettings().authorizationStatus
+        guard Self.isAuthorized(authStatus) else {
+            return
+        }
 
-        var dateComponents = DateComponents()
-        dateComponents.hour = settings.hour
-        dateComponents.minute = settings.minute
+        let calendar = Calendar.current
+        let now = Date()
+        let upcoming = days
+            .filter { $0.count > 0 }
+            .sorted { $0.date < $1.date }
+            .prefix(Self.maxScheduledDays)
 
-        let trigger = UNCalendarNotificationTrigger(dateMatching: dateComponents, repeats: false)
-        let request = UNNotificationRequest(
-            identifier: Self.reminderIdentifier,
-            content: content,
-            trigger: trigger
-        )
-        try? await center.add(request)
+        for entry in upcoming {
+            var components = calendar.dateComponents([.year, .month, .day], from: entry.date)
+            components.hour = settings.hour
+            components.minute = settings.minute
+            components.second = 0
+
+            guard let fireDate = calendar.date(from: components), fireDate > now else {
+                continue
+            }
+
+            let content = UNMutableNotificationContent()
+            content.title = "Riego de hoy · Savia"
+            content.body = entry.count == 1
+                ? "Tienes 1 planta por regar hoy"
+                : "Tienes \(entry.count) plantas por regar hoy"
+            content.sound = .default
+
+            let dayStamp = "\(components.year ?? 0)-\(components.month ?? 0)-\(components.day ?? 0)"
+            let identifier = "\(Self.reminderPrefix).\(dayStamp)"
+            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+            try? await center.add(request)
+        }
+    }
+
+    private static func isAuthorized(_ status: UNAuthorizationStatus) -> Bool {
+        #if os(iOS)
+        return status == .authorized || status == .provisional || status == .ephemeral
+        #else
+        return status == .authorized || status == .provisional
+        #endif
+    }
+
+    private func removeAllScheduledReminders(in center: UNUserNotificationCenter) async {
+        let pending = await center.pendingNotificationRequests()
+        let ids = pending
+            .map(\.identifier)
+            .filter { $0 == Self.reminderPrefix || $0.hasPrefix("\(Self.reminderPrefix).") }
+        if !ids.isEmpty {
+            center.removePendingNotificationRequests(withIdentifiers: ids)
+        }
     }
 
     private func save(_ settings: DailyReminderSettings) {

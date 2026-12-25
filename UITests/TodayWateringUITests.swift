@@ -58,22 +58,28 @@ final class TodayWateringUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Hoy no toca regar ninguna planta"].waitForExistence(timeout: 5))
 
-        // Verificar que se puede añadir otra planta y usar "Marcar todos"
+        // Verificar que se puede añadir otra planta y usar "Revisar todas" y "Marcar todos"
         addManualPlant(suggestion: "Monstera deliciosa (Costilla de Adán)", nickname: "Moni 2", roomName: "Salón")
         addManualPlant(suggestion: "Monstera deliciosa (Costilla de Adán)", nickname: "Moni 3", roomName: "Salón")
         app.buttons["savia_tab_hoy"].tap()
+        let reviewAll = app.buttons["Revisar sustrato de todas las plantas de hoy"]
+        XCTAssertTrue(reviewAll.waitForExistence(timeout: 5))
         let markAll = app.buttons["Marcar todos los riegos de hoy como hechos"]
         XCTAssertTrue(markAll.waitForExistence(timeout: 5))
         markAll.tap()
         XCTAssertTrue(app.staticTexts["Hoy no toca regar ninguna planta"].waitForExistence(timeout: 5))
 
-        // Verifica en la ficha de Moni 2 que quedó registrada como "Regada hoy".
+        // Verifica en la ficha de Moni 2 que quedó registrada como "Regada hoy" y permite dar feedback adaptativo.
         app.buttons["savia_tab_jardin"].tap()
         app.buttons["garden_section_plantas"].tap()
         let moni2Row = app.buttons["Moni 2, Monstera deliciosa, en Salón"]
         XCTAssertTrue(moni2Row.waitForExistence(timeout: 5))
         moni2Row.tap()
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'Regada hoy'")).firstMatch.waitForExistence(timeout: 5))
+        let lessWaterFeedback = app.buttons["Feedback de riego: Menos riego"]
+        XCTAssertTrue(lessWaterFeedback.waitForExistence(timeout: 5))
+        lessWaterFeedback.tap()
+        XCTAssertTrue(app.staticTexts["Histórico reciente"].waitForExistence(timeout: 5))
     }
 
     @MainActor

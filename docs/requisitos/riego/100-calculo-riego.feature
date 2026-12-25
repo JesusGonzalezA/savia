@@ -67,3 +67,10 @@ Característica: Cálculo de cuánto y cuándo regar cada planta
     Dado que mi planta "Moni" tenía riego previsto para hoy con frecuencia de cada 7 días
     Cuando registro que la he regado hoy
     Entonces su próximo riego queda programado para dentro de 7 días
+
+  Escenario: El motor aprende del histórico y del feedback del usuario para ajustar el riego futuro
+    Dado que tengo una planta con histórico de riegos y revisiones de sustrato
+    Cuando indico que "Necesita menos riego" o registro varias veces que el sustrato seguía húmedo
+    Entonces el modelo bayesiano espacia progresivamente su próximo intervalo y reduce ligeramente los mililitros
+    Y si indico que "Necesita más riego" acorta progresivamente su intervalo y aumenta los mililitros
+    Y la ficha de la planta muestra la luminosidad calculada según orientación y estación junto al ajuste aprendido

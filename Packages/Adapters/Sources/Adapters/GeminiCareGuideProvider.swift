@@ -5,7 +5,58 @@ import FoundationNetworking
 #endif
 
 public enum GeminiConfig {
-    public static let defaultModel = "gemini-flash-latest"
+    public static let defaultModel = "gemini-2.5-flash"
+    /// Cadena de modelos en orden de preferencia para sortear picos 503/429 de alta demanda.
+    public static let fallbackModels: [String] = [
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-flash-latest",
+    ]
+}
+
+enum GeminiRequestExecutor {
+    static func sendWithFallback(
+        models: [String] = GeminiConfig.fallbackModels,
+        client: any HTTPClient,
+        buildRequest: (String) throws -> URLRequest
+    ) async throws -> Data {
+        var lastError: Error = AIProviderError.invalidResponse(.gemini)
+
+        for model in models {
+            var request = try buildRequest(model)
+            request.timeoutInterval = 25
+
+            let data: Data
+            let status: Int
+            do {
+                (data, status) = try await client.send(request)
+            } catch {
+                if isNetworkOfflineError(error) {
+                    throw AIProviderError.offline(.gemini)
+                }
+                lastError = error
+                continue
+            }
+
+            if (200..<300).contains(status) {
+                return data
+            }
+
+            let mappedError = mapGeminiHTTPError(status: status, data: data)
+            if status == 401 || status == 403 {
+                throw mappedError
+            }
+            lastError = mappedError
+
+            // Reintenta con el siguiente modelo ante saturación temporal (503/429/5xx) o modelo no disponible (404)
+            let isRetryable = status == 503 || status == 429 || status == 404 || (500..<600).contains(status)
+            if !isRetryable {
+                throw mappedError
+            }
+        }
+
+        throw lastError
+    }
 }
 
 /// Adaptador real de fichas de cuidados contra Gemini (@REQ-045, @REQ-052).
@@ -36,20 +87,8 @@ public actor GeminiCareGuideProvider: CareGuideProvider {
             throw AIProviderError.missingAPIKey(.gemini)
         }
 
-        let request = try Self.makeRequest(scientificName: cleaned, apiKey: apiKey)
-        let data: Data
-        let status: Int
-        do {
-            (data, status) = try await client.send(request)
-        } catch {
-            if isNetworkOfflineError(error) {
-                throw AIProviderError.offline(.gemini)
-            }
-            throw error
-        }
-
-        guard (200..<300).contains(status) else {
-            throw mapGeminiHTTPError(status: status, data: data)
+        let data = try await GeminiRequestExecutor.sendWithFallback(client: client) { model in
+            try Self.makeRequest(scientificName: cleaned, apiKey: apiKey, model: model)
         }
 
         let envelope: GeminiResponse
@@ -82,9 +121,13 @@ public actor GeminiCareGuideProvider: CareGuideProvider {
         return guide
     }
 
-    public static func makeRequest(scientificName: String, apiKey: String) throws -> URLRequest {
+    public static func makeRequest(
+        scientificName: String,
+        apiKey: String,
+        model: String = GeminiConfig.defaultModel
+    ) throws -> URLRequest {
         var components = URLComponents(
-            string: "https://generativelanguage.googleapis.com/v1beta/models/\(GeminiConfig.defaultModel):generateContent"
+            string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent"
         )!
         components.queryItems = [URLQueryItem(name: "key", value: apiKey)]
 
