@@ -1001,6 +1001,29 @@ public final class GardenStore {
         )
     }
 
+    /// Combina los riegos previstos futuros con los riegos pasados (y de hoy ya realizados)
+    /// para mostrarlos juntos en el calendario mensual (@REQ-102).
+    public func calendarWateringEvents(days: Int = 90, now: Date = .now) -> [Date: [ScheduledWateringEvent]] {
+        var combined = wateringSchedule(days: days, now: now)
+        let completed = WateringEngine.completedWateringHistoryByDay(
+            plants: plants,
+            rooms: rooms,
+            wateringHistoryByPlant: wateringHistoryByPlant
+        )
+        for (day, events) in completed {
+            combined[day, default: []].append(contentsOf: events)
+        }
+        for day in combined.keys {
+            combined[day]?.sort { lhs, rhs in
+                if lhs.isCompleted != rhs.isCompleted {
+                    return !lhs.isCompleted
+                }
+                return lhs.plantDisplayName.localizedCaseInsensitiveCompare(rhs.plantDisplayName) == .orderedAscending
+            }
+        }
+        return combined
+    }
+
     public func careGuide(for scientificName: String) async throws -> CareGuide {
         let cleaned = scientificName.trimmingCharacters(in: .whitespacesAndNewlines)
         let key = cleaned.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)

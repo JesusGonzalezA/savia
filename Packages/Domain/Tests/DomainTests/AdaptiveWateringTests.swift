@@ -85,4 +85,34 @@ struct AdaptiveWateringTests {
         #expect(afterDelete.count == 1)
         #expect(afterDelete.first?.id == e2.id)
     }
+
+    @Test("completedWateringHistoryByDay agrupa riegos pasados y los marca como completados (@REQ-102)")
+    func completedHistoryAppearsInCalendarByDay() throws {
+        let room = try Room(name: "Salón", placement: .indoor, orientation: .south, skyObstruction: .openSky)
+        let threeDaysAgo = now.addingTimeInterval(-86_400 * 3)
+        let plant = try Plant(
+            id: plantID,
+            species: try Species(scientificName: "Monstera deliciosa"),
+            nickname: "Moni",
+            roomID: room.id,
+            lastWateredAt: threeDaysAgo
+        )
+        let historyEvent = WateringHistoryEvent(
+            plantID: plantID,
+            date: threeDaysAgo,
+            kind: .watered,
+            amountMilliliters: 320,
+            intervalDaysUsed: 7
+        )
+        let byDay = WateringEngine.completedWateringHistoryByDay(
+            plants: [plant],
+            rooms: [room],
+            wateringHistoryByPlant: [plantID: [historyEvent]]
+        )
+        let calendar = Calendar(identifier: .gregorian)
+        let dayKey = calendar.startOfDay(for: threeDaysAgo)
+        #expect(byDay[dayKey]?.count == 1)
+        #expect(byDay[dayKey]?.first?.isCompleted == true)
+        #expect(byDay[dayKey]?.first?.amountMilliliters == 320)
+    }
 }

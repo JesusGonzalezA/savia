@@ -94,6 +94,7 @@ public struct ScheduledWateringEvent: Identifiable, Sendable, Equatable {
     public let amountMilliliters: Int
     public let intervalDays: Int
     public let postponedForRain: Bool
+    public let isCompleted: Bool
 
     public init(
         plantID: UUID,
@@ -102,9 +103,10 @@ public struct ScheduledWateringEvent: Identifiable, Sendable, Equatable {
         date: Date,
         amountMilliliters: Int,
         intervalDays: Int,
-        postponedForRain: Bool = false
+        postponedForRain: Bool = false,
+        isCompleted: Bool = false
     ) {
-        self.id = "\(plantID.uuidString)-\(Int(date.timeIntervalSince1970))"
+        self.id = "\(plantID.uuidString)-\(Int(date.timeIntervalSince1970))-\(isCompleted ? "done" : "due")"
         self.plantID = plantID
         self.plantDisplayName = plantDisplayName
         self.roomName = roomName
@@ -112,6 +114,7 @@ public struct ScheduledWateringEvent: Identifiable, Sendable, Equatable {
         self.amountMilliliters = amountMilliliters
         self.intervalDays = intervalDays
         self.postponedForRain = postponedForRain
+        self.isCompleted = isCompleted
     }
 }
 
@@ -518,6 +521,64 @@ public enum WateringEngine {
             schedule[day]?.sort { $0.plantDisplayName.localizedCaseInsensitiveCompare($1.plantDisplayName) == .orderedAscending }
         }
         return schedule
+    }
+
+    /// Agrupa por día (inicio de día) todos los riegos ya realizados a partir del histórico
+    /// (e incluye `lastWateredAt` si existía un riego previo sin evento en el histórico).
+    public static func completedWateringHistoryByDay(
+        plants: [Plant],
+        rooms: [Room],
+        wateringHistoryByPlant: [UUID: [WateringHistoryEvent]],
+        calendar: Calendar = Calendar(identifier: .gregorian)
+    ) -> [Date: [ScheduledWateringEvent]] {
+        let roomsByID = Dictionary(uniqueKeysWithValues: rooms.map { ($0.id, $0) })
+        let displayNames = PlantCatalog.displayNames(for: plants)
+        var byDay: [Date: [ScheduledWateringEvent]] = [:]
+
+        for plant in plants {
+            guard let room = roomsByID[plant.roomID] else { continue }
+            let name = displayNames[plant.id] ?? plant.baseDisplayName
+            let profile = WateringProfile.forSpecies(plant.species.scientificName)
+            let historyEvents = (wateringHistoryByPlant[plant.id] ?? []).filter { $0.kind == .watered }
+
+            var recordedDays: Set<Date> = []
+            for event in historyEvents {
+                let day = calendar.startOfDay(for: event.date)
+                // Evita duplicar la misma planta dos veces el mismo día en el calendario
+                guard recordedDays.insert(day).inserted else { continue }
+                let item = ScheduledWateringEvent(
+                    plantID: plant.id,
+                    plantDisplayName: name,
+                    roomName: room.name,
+                    date: day,
+                    amountMilliliters: event.amountMilliliters ?? profile.baseAmountMilliliters,
+                    intervalDays: event.intervalDaysUsed ?? plant.customWateringIntervalDays ?? profile.baseIntervalDays,
+                    isCompleted: true
+                )
+                byDay[day, default: []].append(item)
+            }
+
+            if let lastWatered = plant.lastWateredAt {
+                let day = calendar.startOfDay(for: lastWatered)
+                if recordedDays.insert(day).inserted {
+                    let item = ScheduledWateringEvent(
+                        plantID: plant.id,
+                        plantDisplayName: name,
+                        roomName: room.name,
+                        date: day,
+                        amountMilliliters: profile.baseAmountMilliliters,
+                        intervalDays: plant.customWateringIntervalDays ?? profile.baseIntervalDays,
+                        isCompleted: true
+                    )
+                    byDay[day, default: []].append(item)
+                }
+            }
+        }
+
+        for day in byDay.keys {
+            byDay[day]?.sort { $0.plantDisplayName.localizedCaseInsensitiveCompare($1.plantDisplayName) == .orderedAscending }
+        }
+        return byDay
     }
 
     /// Nivel estimado de hidratación actual (0.15 sedienta ... 1.0 recién regada) para visualización viva.

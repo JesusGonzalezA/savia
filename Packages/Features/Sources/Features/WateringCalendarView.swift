@@ -30,10 +30,11 @@ struct WateringCalendarView: View {
     }
 
     var body: some View {
-        let schedule = store.wateringSchedule(days: 90)
+        let schedule = store.calendarWateringEvents(days: 90)
         let today = calendar.startOfDay(for: Date())
         let cells = monthCells(for: displayedMonth)
-        let selectedEvents = schedule[calendar.startOfDay(for: selectedDate)] ?? []
+        let selectedDayStart = calendar.startOfDay(for: selectedDate)
+        let selectedEvents = schedule[selectedDayStart] ?? []
 
         VStack(alignment: .leading, spacing: SaviaSpacing.lg) {
             SaviaCard(isCompact: true) {
@@ -56,10 +57,13 @@ struct WateringCalendarView: View {
                         ForEach(Array(cells.enumerated()), id: \.offset) { _, date in
                             if let date {
                                 let dayStart = calendar.startOfDay(for: date)
-                                let count = schedule[dayStart]?.count ?? 0
+                                let dayEvents = schedule[dayStart] ?? []
+                                let completedCount = dayEvents.filter(\.isCompleted).count
+                                let plannedCount = dayEvents.count - completedCount
                                 dayCell(
                                     date: dayStart,
-                                    eventCount: count,
+                                    completedCount: completedCount,
+                                    plannedCount: plannedCount,
                                     isSelected: calendar.isDate(dayStart, inSameDayAs: selectedDate),
                                     isToday: calendar.isDate(dayStart, inSameDayAs: today)
                                 )
@@ -69,10 +73,37 @@ struct WateringCalendarView: View {
                             }
                         }
                     }
+
+                    HStack(spacing: SaviaSpacing.md) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(SaviaColor.primary)
+                                .accessibilityHidden(true)
+                            Text("Regadas")
+                                .font(SaviaTypography.caption)
+                                .foregroundStyle(SaviaColor.textMuted)
+                        }
+                        HStack(spacing: 4) {
+                            Image(systemName: "drop.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(SaviaColor.water)
+                                .accessibilityHidden(true)
+                            Text("Previstos")
+                                .font(SaviaTypography.caption)
+                                .foregroundStyle(SaviaColor.textMuted)
+                        }
+                        Spacer()
+                    }
+                    .padding(.top, 2)
                 }
             }
 
-            selectedDaySection(events: selectedEvents, isToday: calendar.isDate(selectedDate, inSameDayAs: today))
+            selectedDaySection(
+                events: selectedEvents,
+                isToday: calendar.isDate(selectedDayStart, inSameDayAs: today),
+                isPast: selectedDayStart < today
+            )
         }
     }
 
@@ -112,10 +143,27 @@ struct WateringCalendarView: View {
         }
     }
 
-    private func dayCell(date: Date, eventCount: Int, isSelected: Bool, isToday: Bool) -> some View {
+    private func dayCell(
+        date: Date,
+        completedCount: Int,
+        plannedCount: Int,
+        isSelected: Bool,
+        isToday: Bool
+    ) -> some View {
         let dayNumber = calendar.component(.day, from: date)
+        let totalCount = completedCount + plannedCount
         let spokenDate = formattedDate(date)
-        let spokenCount = eventCount == 0 ? "sin riegos" : (eventCount == 1 ? "1 riego" : "\(eventCount) riegos")
+        let spokenCount: String = {
+            if totalCount == 0 { return "sin riegos" }
+            var parts: [String] = []
+            if completedCount > 0 {
+                parts.append(completedCount == 1 ? "1 regada" : "\(completedCount) regadas")
+            }
+            if plannedCount > 0 {
+                parts.append(plannedCount == 1 ? "1 previsto" : "\(plannedCount) previstos")
+            }
+            return parts.joined(separator: ", ")
+        }()
 
         return Button {
             selectedDate = date
@@ -125,12 +173,35 @@ struct WateringCalendarView: View {
                     .font(isToday || isSelected ? SaviaTypography.bodyStrong : SaviaTypography.subhead)
                     .foregroundStyle(isSelected ? SaviaColor.surface : SaviaColor.text)
 
-                if eventCount > 0 {
+                if completedCount > 0 && plannedCount > 0 {
+                    HStack(spacing: 2) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 8))
+                            .foregroundStyle(isSelected ? SaviaColor.surface : SaviaColor.primary)
+                            .accessibilityHidden(true)
+                        Image(systemName: "drop.fill")
+                            .font(.system(size: 8))
+                            .foregroundStyle(isSelected ? SaviaColor.surface : SaviaColor.water)
+                            .accessibilityHidden(true)
+                        Text("\(totalCount)")
+                            .font(SaviaTypography.caption)
+                            .foregroundStyle(isSelected ? SaviaColor.surface : SaviaColor.text)
+                    }
+                } else if completedCount > 0 {
+                    HStack(spacing: 2) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 8))
+                            .accessibilityHidden(true)
+                        Text("\(completedCount)")
+                            .font(SaviaTypography.caption)
+                    }
+                    .foregroundStyle(isSelected ? SaviaColor.surface : SaviaColor.primary)
+                } else if plannedCount > 0 {
                     HStack(spacing: 2) {
                         Image(systemName: "drop.fill")
                             .font(.system(size: 8))
                             .accessibilityHidden(true)
-                        Text("\(eventCount)")
+                        Text("\(plannedCount)")
                             .font(SaviaTypography.caption)
                     }
                     .foregroundStyle(isSelected ? SaviaColor.surface : SaviaColor.water)
@@ -157,7 +228,7 @@ struct WateringCalendarView: View {
         .buttonStyle(.plain)
     }
 
-    private func selectedDaySection(events: [ScheduledWateringEvent], isToday: Bool) -> some View {
+    private func selectedDaySection(events: [ScheduledWateringEvent], isToday: Bool, isPast: Bool) -> some View {
         VStack(alignment: .leading, spacing: SaviaSpacing.sm) {
             Text(isToday ? "Hoy · \(formattedDate(selectedDate))" : formattedDate(selectedDate))
                 .font(SaviaTypography.headline)
@@ -165,7 +236,7 @@ struct WateringCalendarView: View {
 
             if events.isEmpty {
                 SaviaCard(isCompact: true, isSubtle: true) {
-                    Text("No hay riegos previstos para este día.")
+                    Text(isPast ? "No hubo riegos registrados este día." : "No hay riegos previstos para este día.")
                         .font(SaviaTypography.subhead)
                         .foregroundStyle(SaviaColor.textMuted)
                 }
@@ -181,10 +252,20 @@ struct WateringCalendarView: View {
                                         Text(event.plantDisplayName)
                                             .font(SaviaTypography.bodyStrong)
                                             .foregroundStyle(SaviaColor.text)
-                                        Text("\(event.roomName) · Cada \(event.intervalDays) días")
-                                            .font(SaviaTypography.subhead)
-                                            .foregroundStyle(SaviaColor.textMuted)
-                                        SaviaBadge("\(event.amountMilliliters) ml", tone: .water, icon: "drop.fill")
+                                        Text(
+                                            event.isCompleted
+                                                ? "\(event.roomName) · Riego registrado"
+                                                : "\(event.roomName) · Cada \(event.intervalDays) días"
+                                        )
+                                        .font(SaviaTypography.subhead)
+                                        .foregroundStyle(SaviaColor.textMuted)
+
+                                        HStack(spacing: SaviaSpacing.xs) {
+                                            if event.isCompleted {
+                                                SaviaBadge("Regada", tone: .primary, icon: "checkmark.circle.fill")
+                                            }
+                                            SaviaBadge("\(event.amountMilliliters) ml", tone: .water, icon: "drop.fill")
+                                        }
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -195,11 +276,15 @@ struct WateringCalendarView: View {
                                 }
                                 .contentShape(Rectangle())
                                 .accessibilityElement(children: .ignore)
-                                .accessibilityLabel("Ver ficha de \(event.plantDisplayName), \(event.roomName), \(event.amountMilliliters) mililitros")
+                                .accessibilityLabel(
+                                    event.isCompleted
+                                        ? "Ver ficha de \(event.plantDisplayName), regada en \(event.roomName), \(event.amountMilliliters) mililitros"
+                                        : "Ver ficha de \(event.plantDisplayName), \(event.roomName), \(event.amountMilliliters) mililitros"
+                                )
                             }
                             .buttonStyle(.plain)
 
-                            if isToday {
+                            if isToday && !event.isCompleted {
                                 SaviaButton("Hecho", size: .compact, icon: "checkmark") {
                                     Task { try? await store.markWatered(plantID: event.plantID) }
                                 }
